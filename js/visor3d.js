@@ -14,10 +14,82 @@ const C = {
   contenedores: [0xc0563a, 0x1f5f8b, 0xe8b931, 0x3e8e7e]
 };
 
+THREE.Cache.enabled = true;
 const draco = new DRACOLoader();
 draco.setDecoderPath('./js/vendor/draco/');
 const gltfLoader = new GLTFLoader();
 gltfLoader.setDRACOLoader(draco);
+
+const cacheGLB = new Map();
+const MAPAS_TEXTURA = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'displacementMap', 'lightMap', 'envMap'];
+
+function liberarMaterial(mat) {
+  if (!mat) return;
+  for (const k of MAPAS_TEXTURA) {
+    if (mat[k] && typeof mat[k].dispose === 'function') mat[k].dispose();
+  }
+  if (typeof mat.dispose === 'function') mat.dispose();
+}
+
+function liberarArbol(raiz) {
+  if (!raiz) return;
+  const geos = new Set();
+  const mats = new Set();
+  raiz.traverse((o) => {
+    if (o.geometry) geos.add(o.geometry);
+    if (o.material) {
+      if (Array.isArray(o.material)) o.material.forEach((m) => m && mats.add(m));
+      else mats.add(o.material);
+    }
+  });
+  geos.forEach((g) => g.dispose());
+  mats.forEach((m) => liberarMaterial(m));
+}
+
+function obtenerBufferGLB(url, alProgreso) {
+  const existente = cacheGLB.get(url);
+  if (existente) {
+    if (existente.buffer) return Promise.resolve(existente.buffer);
+    if (alProgreso) existente.oyentes.add(alProgreso);
+    return existente.promesa;
+  }
+  const entrada = { buffer: null, promesa: null, oyentes: new Set() };
+  if (alProgreso) entrada.oyentes.add(alProgreso);
+  const notificar = (cargado, total) => {
+    for (const fn of entrada.oyentes) fn(cargado, total);
+  };
+  entrada.promesa = fetch(url).then(async (resp) => {
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const total = Number(resp.headers.get('content-length') || 0);
+    if (resp.body && typeof resp.body.getReader === 'function') {
+      const lector = resp.body.getReader();
+      const trozos = [];
+      let cargado = 0;
+      for (;;) {
+        const { done, value } = await lector.read();
+        if (done) break;
+        trozos.push(value);
+        cargado += value.byteLength;
+        notificar(cargado, total);
+      }
+      const unido = new Uint8Array(cargado);
+      let offset = 0;
+      for (const t of trozos) { unido.set(t, offset); offset += t.byteLength; }
+      entrada.buffer = unido.buffer;
+    } else {
+      entrada.buffer = await resp.arrayBuffer();
+      notificar(entrada.buffer.byteLength, total || entrada.buffer.byteLength);
+    }
+    entrada.oyentes.clear();
+    return entrada.buffer;
+  }).catch((err) => {
+    cacheGLB.delete(url);
+    entrada.oyentes.clear();
+    throw err;
+  });
+  cacheGLB.set(url, entrada);
+  return entrada.promesa;
+}
 
 function normalizarNombre(s) {
   return String(s || '').toLowerCase().replace(/[\s_-]+/g, '');
@@ -91,21 +163,36 @@ const CAMARAS = {
 };
 
 export class Visor {
-  constructor(el, { tipo = 'esclusa', variante = '1914', glb = null, girar = false, usarCamaraGLB = false, enfoqueNodos = null, soloGLB = false, esMapa = false, onGLBCargado = null, onGLBError = null, onMarcadorClick = null, alListo = null } = {}) {
+  constructor(el, { tipo = 'esclusa', variante = '1914', glb = null, girar = false, usarCamaraGLB = false, enfoqueNodos = null, seguimiento = null, soloGLB = false, esMapa = false, onGLBCargado = null, onGLBError = null, onMarcadorClick = null, alListo = null } = {}) {
     this.el = el; this.tipo = tipo; this.variante = variante; this.girar = girar;
     this.usarCamaraGLB = !!usarCamaraGLB;
     this.enfoqueNodos = Array.isArray(enfoqueNodos) ? [...enfoqueNodos] : null;
+    this.seguimiento = seguimiento ? { ...seguimiento } : null;
+    this._nodoSeguido = null;
+    this._usuarioMovioCam = false;
+    this._tmpSegPos = new THREE.Vector3();
+    this._tmpSegMira = new THREE.Vector3();
+    this._tmpSegCam = new THREE.Vector3();
     this.soloGLB = !!soloGLB;
     this.esMapa = !!esMapa;
     this.onGLBCargado = onGLBCargado;
     this.onGLBError = onGLBError;
     this.onMarcadorClick = onMarcadorClick;
     this.reloj = new THREE.Clock(); this.visible = true; this.oscuro = false;
+    this.destruido = false;
+    this.rafId = null;
+    this._enBucle = false;
+    this._ultimoHover = 0;
+    this.necesitaRender = true;
+    this._hastaRender = 0;
+    this._enInteraccion = false;
+    this._prevCamPos = new THREE.Vector3();
+    this._prevCtrlTgt = new THREE.Vector3();
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.5, 3000);
     const pocoPoder = matchMedia('(max-width: 600px)').matches;
     this.renderer = new THREE.WebGLRenderer({ antialias: !pocoPoder, alpha: false, preserveDrawingBuffer: false });
-    this.renderer.setPixelRatio(pocoPoder ? 1 : Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pocoPoder ? 1 : 1.5));
     this.renderer.shadowMap.enabled = !pocoPoder;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -116,7 +203,19 @@ export class Visor {
     this.controls.enableDamping = true; this.controls.maxPolarAngle = this.esMapa ? Math.PI * 0.46 : Math.PI * 0.49;
     this.controls.minDistance = 12; this.controls.maxDistance = 220;
     this.controls.autoRotate = girar; this.controls.autoRotateSpeed = 0.6;
-    this.controls.addEventListener('start', () => { this.camMeta = null; });
+    this.controls.addEventListener('start', () => {
+      this.camMeta = null;
+      this._usuarioMovioCam = true;
+      this._enInteraccion = true;
+      if (this.esMapa) this.solicitarRender();
+    });
+    this.controls.addEventListener('end', () => {
+      this._enInteraccion = false;
+      if (this.esMapa) this.solicitarRender(350);
+    });
+    this.controls.addEventListener('change', () => {
+      if (this.esMapa && !this._enBucle) this.solicitarRender(320);
+    });
     this.camMeta = null; // animación de cámara
 
     this.camarasGLB = [];
@@ -131,6 +230,7 @@ export class Visor {
     this.urlGLBFallida = null;
     this._cargaToken = 0;
     this._pendienteGLB = null;
+    this._vistaPendienteGLB = null;
     this.marcadoresMapa = new Map();
     this.nodosMarcadores = new Map();
     this.marcadorActivo = -1;
@@ -162,15 +262,38 @@ export class Visor {
     this.etiqueta = document.createElement('div');
     this.etiqueta.className = 'visor-etiqueta'; this.etiqueta.hidden = true; el.appendChild(this.etiqueta);
     this.raycaster = new THREE.Raycaster(); this.puntero = new THREE.Vector2();
-    this.renderer.domElement.addEventListener('pointermove', (e) => this.apuntar(e, false));
-    this.renderer.domElement.addEventListener('click', (e) => this.apuntar(e, true));
+    this._onPointerMove = (e) => this.apuntar(e, false);
+    this._onClick = (e) => this.apuntar(e, true);
+    this.renderer.domElement.addEventListener('pointermove', this._onPointerMove);
+    this.renderer.domElement.addEventListener('click', this._onClick);
 
-    new ResizeObserver(() => this.ajustar()).observe(el);
-    new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; }).observe(el);
+    this.bucle = this.bucle.bind(this);
+    this._onVisibility = () => {
+      if (document.hidden) this.pausar();
+      else if (this.visible) {
+        if (this.esMapa) this.solicitarRender();
+        else this.reanudar();
+      }
+    };
+    document.addEventListener('visibilitychange', this._onVisibility);
+
+    this._ro = new ResizeObserver(() => this.ajustar());
+    this._ro.observe(el);
+    this._io = new IntersectionObserver(([e]) => {
+      this.visible = e.isIntersecting;
+      if (this.visible && !document.hidden) {
+        if (this.esMapa) this.solicitarRender();
+        else this.reanudar();
+      } else {
+        this.pausar();
+      }
+    });
+    this._io.observe(el);
     this.ajustar();
-    this.bucle = this.bucle.bind(this); requestAnimationFrame(this.bucle);
+    if (this.esMapa) this.solicitarRender();
+    else this.reanudar();
 
-    if (glb) this.cargarGLB(glb).finally(() => alListo && alListo());
+    if (glb) this.cargarGLB(glb).finally(() => !this.destruido && alListo && alListo());
     else if (alListo) alListo();
   }
 
@@ -178,7 +301,7 @@ export class Visor {
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7f66, 1.1));
     const sol = new THREE.DirectionalLight(0xffffff, 1.6);
     sol.position.set(-40, 80, 50); sol.castShadow = true;
-    sol.shadow.mapSize.set(2048, 2048);
+    sol.shadow.mapSize.set(1024, 1024);
     Object.assign(sol.shadow.camera, { left: -90, right: 90, top: 60, bottom: -60, near: 1, far: 260 });
     this.scene.add(sol); this.sol = sol;
   }
@@ -214,6 +337,7 @@ export class Visor {
       else if (this.colorMarClaro) this.marInfinitoMat.color.copy(this.colorMarClaro);
       else this.marInfinitoMat.color.setHex(0x4b87a8);
     }
+    if (this.esMapa) this.solicitarRender();
   }
 
   marcar(obj, nombre, texto) { obj.userData.nombre = nombre; obj.userData.texto = texto; this.seleccionables.push(obj); return obj; }
@@ -377,6 +501,7 @@ export class Visor {
     }
     if (this.glb) {
       this.seleccionables = this.seleccionables.filter((o) => !perteneceA(o, this.glb));
+      liberarArbol(this.glb);
       this.scene.remove(this.glb);
       this.glb = null;
     }
@@ -391,6 +516,9 @@ export class Visor {
     this.camaraRecorrido = null;
     this.urlGLBActual = null;
     this._pendienteGLB = null;
+    this._vistaPendienteGLB = null;
+    this._nodoSeguido = null;
+    this._usuarioMovioCam = false;
     this.colorMarClaro = null;
     this.marcadoresMapa.clear();
     this.nodosMarcadores.clear();
@@ -513,6 +641,7 @@ export class Visor {
     this.camera.far = Math.max(3000, dist * 12);
     this.camera.updateProjectionMatrix();
     this.controls.update();
+    if (this.esMapa) this.solicitarRender();
     return true;
   }
 
@@ -544,6 +673,7 @@ export class Visor {
     } else {
       this.camMeta = { pos, mira, desdeP: this.camera.position.clone(), desdeM: this.controls.target.clone(), u: 0, dur: 0.8 };
     }
+    this.solicitarRender(900);
     return true;
   }
 
@@ -578,6 +708,7 @@ export class Visor {
         }
       }
     }
+    this.solicitarRender();
     if (enfocar) this.enfocarMarcador(indice);
   }
 
@@ -631,15 +762,36 @@ export class Visor {
     const token = ++this._cargaToken;
     const txt = this.barraCarga.querySelector('.visor-carga-txt');
     const relleno = this.barraCarga.querySelector('.visor-carga-barra span');
-    txt.textContent = 'Cargando modelo 3D…';
-    relleno.style.width = '0%';
+    const enCache = !!cacheGLB.get(url)?.buffer;
+    txt.textContent = enCache ? 'Preparando modelo 3D…' : 'Cargando modelo 3D…';
+    relleno.style.width = enCache ? '100%' : '0%';
     this.barraCarga.hidden = false;
 
-    return new Promise((resolve) => {
-      gltfLoader.load(
-        url,
+    const alProgreso = (cargado, total) => {
+      if (this.destruido || token !== this._cargaToken) return;
+      if (total > 0) {
+        const pct = Math.min(100, Math.round((cargado / total) * 100));
+        txt.textContent = `Cargando modelo 3D… ${pct} %`;
+        relleno.style.width = pct + '%';
+      } else if (cargado > 0) {
+        txt.textContent = `Cargando modelo 3D… ${Math.round(cargado / 1024)} KB`;
+      }
+    };
+
+    const basePath = url.includes('/') ? url.slice(0, url.lastIndexOf('/') + 1) : '';
+    return obtenerBufferGLB(url, alProgreso).then((buffer) => new Promise((resolve) => {
+      if (this.destruido || token !== this._cargaToken) { resolve(false); return; }
+      txt.textContent = 'Preparando modelo 3D…';
+      relleno.style.width = '100%';
+      gltfLoader.parse(
+        buffer.slice(0),
+        basePath,
         (gltf) => {
-          if (token !== this._cargaToken) { resolve(false); return; }
+          if (this.destruido || token !== this._cargaToken) {
+            liberarArbol(gltf.scene);
+            resolve(false);
+            return;
+          }
           this.barraCarga.hidden = true;
           this.etiqueta.hidden = true;
           this.urlGLBActual = url;
@@ -739,30 +891,34 @@ export class Visor {
           this.fondo(this.oscuro);
           if (this.esMapa) {
             this.enfocarMapa();
+            this.solicitarRender();
+          } else if (this.seguimiento && !this.usarCamaraGLB) {
+            this.iniciarSeguimiento(true);
           } else if (!this.usarCamaraGLB && this.enfoqueNodos?.length) {
             this.enfocarNodos(this.enfoqueNodos);
+          }
+          if (this._vistaPendienteGLB && !this.usarCamaraGLB) {
+            const vp = this._vistaPendienteGLB;
+            this._vistaPendienteGLB = null;
+            this.moverCamaraGLB(vp.pos, vp.mira, { dur: vp.dur, inmediato: vp.inmediato });
           }
           this.onGLBCargado?.(this);
           resolve(true);
         },
-        (xhr) => {
-          if (token !== this._cargaToken) return;
-          if (xhr.lengthComputable && xhr.total > 0) {
-            const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
-            txt.textContent = `Cargando modelo 3D… ${pct} %`;
-            relleno.style.width = pct + '%';
-          } else if (xhr.loaded > 0) {
-            txt.textContent = `Cargando modelo 3D… ${Math.round(xhr.loaded / 1024)} KB`;
-          }
-        },
         () => {
-          if (token !== this._cargaToken) { resolve(false); return; }
+          if (this.destruido || token !== this._cargaToken) { resolve(false); return; }
           this.barraCarga.hidden = true;
           this.urlGLBFallida = url;
           this.onGLBError?.(this);
-          resolve(false); // sin GLB todavía: se queda el modelo provisional
+          resolve(false);
         }
       );
+    })).catch(() => {
+      if (this.destruido || token !== this._cargaToken) return false;
+      this.barraCarga.hidden = true;
+      this.urlGLBFallida = url;
+      this.onGLBError?.(this);
+      return false; // sin GLB todavía: se queda el modelo provisional
     });
   }
 
@@ -923,7 +1079,7 @@ export class Visor {
   saltar(e) { this.estado(e); Object.assign(this.s, this.t); }
 
   ponerCamara(nombre, inmediato = false) {
-    if (this.glb && (this.usarCamaraGLB || this.esMapa || this.enfoqueNodos?.length)) return;
+    if (this.glb && (this.usarCamaraGLB || this.esMapa || this.seguimiento || this.enfoqueNodos?.length)) return;
     const c = CAMARAS[nombre]; if (!c) return;
     const pos = new THREE.Vector3(...c[0]); const mira = new THREE.Vector3(...c[1]);
     if (inmediato || document.documentElement.classList.contains('a11y-movimiento')) {
@@ -931,9 +1087,87 @@ export class Visor {
     } else this.camMeta = { pos, mira, desdeP: this.camera.position.clone(), desdeM: this.controls.target.clone(), u: 0 };
   }
 
+  iniciarSeguimiento(inmediato = false) {
+    if (!this.glb || !this.seguimiento) return false;
+    const meta = normalizarPrefijo(this.seguimiento.nodo);
+    let hallado = null;
+    this.glb.traverse((o) => {
+      if (hallado || !o.name) return;
+      if (o.name === this.seguimiento.nodo || normalizarPrefijo(o.name) === meta) hallado = o;
+    });
+    if (!hallado) {
+      this.glb.traverse((o) => {
+        if (hallado || !o.name) return;
+        if (normalizarPrefijo(o.name).startsWith(meta)) hallado = o;
+      });
+    }
+    this._nodoSeguido = hallado;
+    this._usuarioMovioCam = false;
+    this.controls.minDistance = 6;
+    this.controls.maxDistance = 120;
+    this.actualizarSeguimiento(0, inmediato);
+    return !!hallado;
+  }
+
+  reactivarSeguimiento() {
+    this._usuarioMovioCam = false;
+    this.camMeta = null;
+  }
+
+  actualizarSeguimiento(dt, inmediato = false) {
+    if (!this.seguimiento || !this.glb) return;
+    const { focoBase = [0, 2, 0], offset = [-18, 12, 18], clampZ = [-18, 18] } = this.seguimiento;
+    let z = focoBase[2];
+    let y = focoBase[1];
+    if (this._nodoSeguido) {
+      this._nodoSeguido.getWorldPosition(this._tmpSegPos);
+      z = Math.max(clampZ[0], Math.min(clampZ[1], this._tmpSegPos.z));
+      y = Math.max(focoBase[1], this._tmpSegPos.y + 0.6);
+    }
+    this._tmpSegMira.set(focoBase[0], y, z);
+    this._tmpSegCam.set(focoBase[0] + offset[0], y + offset[1], z + offset[2]);
+    if (inmediato || document.documentElement.classList.contains('a11y-movimiento')) {
+      this.controls.target.copy(this._tmpSegMira);
+      this.camera.position.copy(this._tmpSegCam);
+      this.controls.update();
+    } else {
+      const k = 1 - Math.exp(-dt * 2.2);
+      this.controls.target.lerp(this._tmpSegMira, k);
+      this.camera.position.lerp(this._tmpSegCam, k);
+    }
+  }
+
+  moverCamaraGLB(posArr, miraArr, { dur = 1.4, inmediato = false } = {}) {
+    if (this.usarCamaraGLB) return false;
+    if (!this.glb) {
+      this._vistaPendienteGLB = { pos: posArr, mira: miraArr, dur, inmediato };
+      return false;
+    }
+    this._vistaPendienteGLB = null;
+    const pos = new THREE.Vector3(...posArr);
+    const mira = new THREE.Vector3(...miraArr);
+    this.controls.minDistance = Math.min(this.controls.minDistance, 4);
+    this.controls.maxDistance = Math.max(this.controls.maxDistance, 140);
+    if (inmediato || document.documentElement.classList.contains('a11y-movimiento')) {
+      this.camera.position.copy(pos);
+      this.controls.target.copy(mira);
+      this.camMeta = null;
+      this.controls.update();
+    } else {
+      this.camMeta = { pos, mira, desdeP: this.camera.position.clone(), desdeM: this.controls.target.clone(), u: 0, dur };
+    }
+    return true;
+  }
+
   clipHistoria(nombre) { this.clip = nombre; this.clipT = 0; this.ponerCamara('h_' + nombre); this.reproducirClipGLB(nombre); }
 
   apuntar(e, clic) {
+    if (!clic && this.esMapa) {
+      if (this._enInteraccion) return;
+      const ahora = performance.now();
+      if (ahora - this._ultimoHover < 50) return;
+      this._ultimoHover = ahora;
+    }
     const r = this.renderer.domElement.getBoundingClientRect();
     this.puntero.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.raycaster.setFromCamera(this.puntero, this.obtenerCamaraActiva());
@@ -959,6 +1193,7 @@ export class Visor {
   }
 
   ajustar() {
+    if (this.destruido) return;
     const w = this.el.clientWidth || 300, h = this.el.clientHeight || 200;
     this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     for (const cam of this.camarasGLB) {
@@ -966,13 +1201,82 @@ export class Visor {
       if (cam.isPerspectiveCamera) cam.aspect = w / h;
       cam.updateProjectionMatrix();
     }
+    if (this.esMapa) this.solicitarRender();
+  }
+
+  pausar() {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  programarBucle() {
+    if (this.destruido || this.rafId !== null || this._enBucle || !this.visible || document.hidden) return;
+    this.reloj.getDelta();
+    this.rafId = requestAnimationFrame(this.bucle);
+  }
+
+  reanudar() {
+    if (this.destruido || !this.visible || document.hidden) return;
+    if (this.esMapa) this._hastaRender = Math.max(this._hastaRender, performance.now() + 320);
+    this.programarBucle();
+  }
+
+  solicitarRender(durMs = 320) {
+    if (this.destruido) return;
+    this.necesitaRender = true;
+    this._hastaRender = Math.max(this._hastaRender, performance.now() + durMs);
+    this.programarBucle();
+  }
+
+  destruir() {
+    if (this.destruido) return;
+    this.destruido = true;
+    this._cargaToken++;
+    this.pausar();
+    this.limpiarSecuenciaGLB();
+    if (this.mixer) {
+      this.mixer.stopAllAction();
+      if (this.glb) this.mixer.uncacheRoot(this.glb);
+      this.mixer = null;
+    }
+    this._ro?.disconnect(); this._ro = null;
+    this._io?.disconnect(); this._io = null;
+    document.removeEventListener('visibilitychange', this._onVisibility);
+    if (this.renderer?.domElement) {
+      this.renderer.domElement.removeEventListener('pointermove', this._onPointerMove);
+      this.renderer.domElement.removeEventListener('click', this._onClick);
+    }
+    liberarArbol(this.scene);
+    this.scene.clear();
+    this.seleccionables = [];
+    this._seleccionablesProvisional = [];
+    this.acciones.clear();
+    this.marcadoresMapa.clear();
+    this.nodosMarcadores.clear();
+    this.camarasGLB = [];
+    this.camaraLuis = null;
+    this.camaraRecorrido = null;
+    this.glb = null;
+    this.provisional = null;
+    this.controls?.dispose();
+    if (this.renderer) {
+      this.renderer.dispose();
+      this.renderer.domElement?.remove();
+    }
+    this.barraCarga?.remove();
+    this.etiqueta?.remove();
+    this.el.querySelectorAll('.visor-pista').forEach((n) => n.remove());
   }
 
   // ---------- Bucle ----------
   bucle() {
-    requestAnimationFrame(this.bucle);
+    this.rafId = null;
+    if (this.destruido) return;
     const dt = Math.min(this.reloj.getDelta(), 0.05);
-    if (!this.visible || !this.el.offsetParent) return;
+    if (!this.visible || document.hidden || !this.el.offsetParent) return;
+    this._enBucle = true;
     const sinMov = document.documentElement.classList.contains('a11y-movimiento');
     if (this.camMeta) {
       const m = this.camMeta; m.u = Math.min(1, m.u + dt / (m.dur || 1.6)); const k = m.u < 0.5 ? 2 * m.u * m.u : 1 - Math.pow(-2 * m.u + 2, 2) / 2;
@@ -981,11 +1285,34 @@ export class Visor {
     }
     if (this.mixer) this.mixer.update(dt);
     this.frameActual = this.obtenerFrameActual();
+    if (this.seguimiento && this.glb && !this._usuarioMovioCam && !this.usarCamaraGLB && !this.camMeta) {
+      this.actualizarSeguimiento(dt, sinMov);
+    }
     if (this.tipo === 'esclusa' && this.provisional) this.animarEsclusa(sinMov ? 10 : dt);
     if (this.tipo === 'corte' && this.provisional && this.provisional.visible) this.animarCorte(dt);
     const camActiva = this.obtenerCamaraActiva(this.frameActual);
-    if (camActiva === this.camera) this.controls.update();
+    let movio = false;
+    if (camActiva === this.camera) {
+      if (this.esMapa) {
+        this._prevCamPos.copy(this.camera.position);
+        this._prevCtrlTgt.copy(this.controls.target);
+      }
+      this.controls.update();
+      if (this.esMapa) {
+        movio = this._prevCamPos.distanceToSquared(this.camera.position) > 1e-7
+          || this._prevCtrlTgt.distanceToSquared(this.controls.target) > 1e-7;
+        if (movio) this._hastaRender = Math.max(this._hastaRender, performance.now() + 300);
+      }
+    }
+    this.necesitaRender = false;
     this.renderer.render(this.scene, camActiva);
+    this._enBucle = false;
+
+    if (!this.esMapa) {
+      if (this.rafId === null) this.rafId = requestAnimationFrame(this.bucle);
+    } else if (this.camMeta || this._enInteraccion || this.necesitaRender || movio || performance.now() < this._hastaRender) {
+      if (this.rafId === null) this.rafId = requestAnimationFrame(this.bucle);
+    }
   }
 
   animarEsclusa(dt) {

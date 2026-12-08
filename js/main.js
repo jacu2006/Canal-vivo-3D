@@ -22,10 +22,35 @@ async function visor3d() {
   return moduloVisor;
 }
 const visores = {};
+const tiempos = {};
+const VISORES_POR_VISTA = {
+  viaje: ['visor-viaje'],
+  'como-funciona': ['visor-sim'],
+  recorrido: ['visor-mapa'],
+  'antes-y-ahora': ['visor-1914', 'visor-2016'],
+  historia: ['visor-historia']
+};
+let simIntervalo = null;
+let aguaIntervalo = null;
+
+function liberarVisoresInactivos(vistaActiva) {
+  const activos = new Set(VISORES_POR_VISTA[vistaActiva] || []);
+  for (const [id, visor] of Object.entries(visores)) {
+    if (activos.has(id)) continue;
+    if (tiempos[id]) { tiempos[id].forEach(clearTimeout); delete tiempos[id]; }
+    visor?.destruir?.();
+    delete visores[id];
+  }
+}
+
 async function crearVisor(id, opciones) {
   if (visores[id]) return visores[id];
   const el = document.getElementById(id); const m = await visor3d();
+  const activos = VISORES_POR_VISTA[vistaActual] || [];
+  if (!activos.includes(id)) return null;
+  if (visores[id]) return visores[id];
   if (!m) { el.insertAdjacentHTML('beforeend', '<p class="visor-fallo">No se pudo cargar el visor 3D. Recarga la página.</p>'); return null; }
+  el.querySelectorAll('.visor-pista').forEach((n) => n.remove());
   visores[id] = new m.Visor(el, opciones);
   // Pista sobre el visor que se va al primer toque
   const pista = document.createElement('span'); pista.className = 'visor-pista';
@@ -46,7 +71,11 @@ let vistaActual = null;
 function mostrar(nombre) {
   if (!VISTAS.includes(nombre)) nombre = 'inicio';
   if (vistaActual === 'viaje' && nombre !== 'viaje') alEntrar.viajeSalir?.();
+  if (vistaActual === 'historia' && nombre !== 'historia') clearTimeout(clipFin);
+  if (nombre !== 'como-funciona' && simIntervalo) { clearInterval(simIntervalo); simIntervalo = null; }
+  if (nombre !== 'agua' && aguaIntervalo) { clearInterval(aguaIntervalo); aguaIntervalo = null; }
   vistaActual = nombre;
+  liberarVisoresInactivos(nombre);
   for (const s of $$('.vista')) s.hidden = s.dataset.vista !== nombre;
   $$('a', menu).forEach((a) => a.dataset.ir === nombre ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   cerrarMenu();
@@ -224,6 +253,18 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 // ================= ¿CÓMO FUNCIONA? =================
 let paso = 0;
 const INICIO_SIM = { nivel: 0, compMar: 1, compLago: 0, barcoX: 0, gotaRuta: null, camara: 'orbita' };
+const CAMARAS_SIM = {
+  inicio:      { pos: [-24.0, 15.5, 27.0],  mira: [0.8, 2.0, 1.5],   dur: 1.4 },
+  cerrarMar:   { pos: [-4.8, 4.2, 26.5],    mira: [0.6, 1.8, 14.5],  dur: 1.3 },
+  llenarBarco: { pos: [-15.5, 11.5, 16.5],  mira: [0.5, 2.6, 1.5],   dur: 1.4 },
+  niveles:     { pos: [-14.0, 12.2, 13.0],  mira: [0.2, 3.2, -1.5],  dur: 1.1 },
+  abrirLago:   { pos: [9.5, 8.8, -32.0],    mira: [0.4, 2.5, -13.5], dur: 1.6 },
+  salirBarco:  { pos: [11.5, 11.5, -56.0],  mira: [-0.5, 2.6, -21.0], dur: 2.2 }
+};
+function enfocarCamSim(v, clave, inmediato = false) {
+  const c = CAMARAS_SIM[clave];
+  if (v && c) v.moverCamaraGLB(c.pos, c.mira, { dur: c.dur, inmediato });
+}
 $('#pasos-sim').innerHTML = PASOS.map((p, i) => `<li><button class="paso" type="button" data-paso="${i}"><span class="caja" aria-hidden="true"></span><span><b>${p.titulo}</b><small>${p.ayuda}</small></span></button></li>`).join('');
 $('#palabras').innerHTML = PALABRAS.map(([p, d]) => `<div><dt>${p}</dt><dd>${d}</dd></div>`).join('');
 function pintarPasos() {
@@ -239,20 +280,29 @@ $('#pasos-sim').addEventListener('click', (e) => {
   if (!v) return;
   if (i === 2 && v.s.nivel < 0.99) return mensaje(`Todavía no: el agua va en ${Math.round(v.s.nivel * 100)} %. En la vida real esto tarda de 8 a 10 minutos; aquí, unos segundos.`);
   mensaje('');
-  if (i === 0) v.estado({ compMar: 0, clip: CLIPS_SIMULADOR.cerrarMar });
-  if (i === 1) { v.velocidad = 1.8; v.estado({ compMar: 0, valvula: 1, nivel: 1, gotaRuta: 'llenado', camara: 'corte', clips: [CLIPS_SIMULADOR.abrirValvulas, CLIPS_SIMULADOR.llenarCamara] }); }
-  if (i === 2) v.estado({ compMar: 0, nivel: 1, gotaRuta: null, camara: 'orbita', clip: CLIPS_SIMULADOR.subirBarco });
-  if (i === 3) v.estado({ compMar: 0, nivel: 1, compLago: 1, clip: CLIPS_SIMULADOR.abrirLago });
-  if (i === 4) { v.estado({ compMar: 0, nivel: 1, compLago: 1, barcoX: 44, camara: 'detras', clips: [CLIPS_SIMULADOR.salirBarco, CLIPS_SIMULADOR.vaciarCamara] }); mensaje('¡Lo lograste! El barco subió 26 metros sin una sola bomba: solo con el agua del lago.', true); }
+  if (i === 0) { v.estado({ compMar: 0, clip: CLIPS_SIMULADOR.cerrarMar }); enfocarCamSim(v, 'cerrarMar'); }
+  if (i === 1) { v.velocidad = 1.8; v.estado({ compMar: 0, valvula: 1, nivel: 1, gotaRuta: 'llenado', camara: 'corte', clips: [CLIPS_SIMULADOR.abrirValvulas, CLIPS_SIMULADOR.llenarCamara] }); enfocarCamSim(v, 'llenarBarco'); }
+  if (i === 2) { v.estado({ compMar: 0, nivel: 1, gotaRuta: null, camara: 'orbita', clip: CLIPS_SIMULADOR.subirBarco }); enfocarCamSim(v, 'niveles'); }
+  if (i === 3) { v.estado({ compMar: 0, nivel: 1, compLago: 1, clip: CLIPS_SIMULADOR.abrirLago }); enfocarCamSim(v, 'abrirLago'); }
+  if (i === 4) { v.estado({ compMar: 0, nivel: 1, compLago: 1, barcoX: 44, camara: 'detras', clips: [CLIPS_SIMULADOR.salirBarco, CLIPS_SIMULADOR.vaciarCamara] }); enfocarCamSim(v, 'salirBarco'); mensaje('¡Lo lograste! El barco subió 26 metros sin una sola bomba: solo con el agua del lago.', true); }
   paso = i + 1; pintarPasos();
 });
 $('#sim-reiniciar').addEventListener('click', () => {
   paso = 0; pintarPasos(); mensaje('');
   const v = visores['visor-sim'];
-  if (v) { v.reiniciarClipsGLB(); v.saltar(INICIO_SIM); v.posicionarClipGLB(CLIPS_SIMULADOR.cerrarMar, 0); }
+  if (v) { v.reiniciarClipsGLB(); v.saltar(INICIO_SIM); v.posicionarClipGLB(CLIPS_SIMULADOR.cerrarMar, 0); enfocarCamSim(v, 'inicio'); }
 });
-setInterval(() => {
-  const v = visores['visor-sim']; if (!v || $('[data-vista="como-funciona"]').hidden) return;
+function sincronizarSimulador(v) {
+  if (!v) return;
+  if (paso === 0) { v.saltar(INICIO_SIM); v.posicionarClipGLB(CLIPS_SIMULADOR.cerrarMar, 0); enfocarCamSim(v, 'inicio', true); }
+  else if (paso === 1) { v.saltar({ ...INICIO_SIM, compMar: 0 }); v.posicionarClipGLB(CLIPS_SIMULADOR.abrirValvulas, 0); enfocarCamSim(v, 'cerrarMar', true); }
+  else if (paso === 2) { v.saltar({ ...INICIO_SIM, compMar: 0, valvula: 1, nivel: 1 }); v.posicionarClipGLB(CLIPS_SIMULADOR.subirBarco, 0); enfocarCamSim(v, 'llenarBarco', true); }
+  else if (paso === 3) { v.saltar({ ...INICIO_SIM, compMar: 0, nivel: 1 }); v.posicionarClipGLB(CLIPS_SIMULADOR.abrirLago, 0); enfocarCamSim(v, 'niveles', true); }
+  else if (paso === 4) { v.saltar({ ...INICIO_SIM, compMar: 0, nivel: 1, compLago: 1 }); v.posicionarClipGLB(CLIPS_SIMULADOR.salirBarco, 0); enfocarCamSim(v, 'abrirLago', true); }
+  else { v.saltar({ ...INICIO_SIM, compMar: 0, nivel: 1, compLago: 1, barcoX: 44 }); v.posicionarClipGLB(CLIPS_SIMULADOR.vaciarCamara, 999); enfocarCamSim(v, 'salirBarco', true); }
+}
+function actualizarEstadoSim() {
+  const v = visores['visor-sim']; if (!v || vistaActual !== 'como-funciona') return;
   const s = v.s, t = v.t;
   const estadoTxt = (x, meta) => (x > 0.98 ? 'Abierta' : x < 0.02 ? 'Cerrada' : meta > x ? 'Abriendo…' : 'Cerrando…');
   $('#e-mar').textContent = estadoTxt(s.compMar, t.compMar); $('#e-lago').textContent = estadoTxt(s.compLago, t.compLago);
@@ -261,7 +311,7 @@ setInterval(() => {
   $('#e-nivel').textContent = pct >= 100 ? 'Igual al lago · 100 %' : pct === 0 ? 'Bajo · 0 %' : `Subiendo · ${pct} %`;
   $('#e-nivel').className = pct > 0 && pct < 100 ? 'mov' : '';
   if (paso === 2 && pct >= 100 && $('#sim-aviso').hidden) mensaje('Los niveles ya son iguales. Marca el paso 3.', true);
-}, 200);
+}
 
 // ================= RECORRIDO =================
 let punto = 5; // Miraflores, como en el boceto
@@ -312,16 +362,18 @@ const maxB = 40;
 $('#barras').innerHTML = HISTORICO.map(([m, v]) => `<div class="barra-col"><b>${v}</b><div class="b ${v <= 24 ? 'rojo' : ''}" style="height:${(v / maxB) * 100}%"></div><span>${m}</span></div>`).join('');
 // Contador en vivo (idea v4 · 04)
 const t0 = Date.now();
-setInterval(() => { if (!$('[data-vista="agua"]').hidden) $('#contador').textContent = fmt(((Date.now() - t0) / 1000) * 83000); }, 120);
+function actualizarContadorAgua() {
+  if (vistaActual === 'agua') $('#contador').textContent = fmt(((Date.now() - t0) / 1000) * 83000);
+}
 
 // ================= ANTES Y AHORA =================
-const tiempos = {};
 $$('[data-esclusaje]').forEach((b) => b.addEventListener('click', () => {
   const id = 'visor-' + b.dataset.esclusaje; const v = visores[id]; if (!v) return;
   (tiempos[id] || []).forEach(clearTimeout); v.controls.autoRotate = false;
   v.reiniciarClipsGLB();
   const clipComp = b.dataset.esclusaje === '2016' ? 'esclusaje_2016' : 'esclusaje_1914';
   if (v.buscarClipGLB(clipComp)) {
+    v.reactivarSeguimiento();
     v.reproducirClipGLB(clipComp);
     return;
   }
@@ -487,11 +539,14 @@ const alEntrar = {
       usarCamaraGLB: false,
       enfoqueNodos: ['Agua Camara 1914', 'Entrada Hoja', 'Salida Hoja', 'Valvula']
     });
-    if (v && paso === 0) {
-      v.saltar(INICIO_SIM);
-      v.posicionarClipGLB(CLIPS_SIMULADOR.cerrarMar, 0);
-    }
+    if (v) sincronizarSimulador(v);
     pintarPasos();
+    actualizarEstadoSim();
+    if (!simIntervalo && vistaActual === 'como-funciona') simIntervalo = setInterval(actualizarEstadoSim, 200);
+  },
+  agua: () => {
+    actualizarContadorAgua();
+    if (!aguaIntervalo && vistaActual === 'agua') aguaIntervalo = setInterval(actualizarContadorAgua, 120);
   },
   recorrido: () => {
     if (visores['visor-mapa']) return;
@@ -523,10 +578,11 @@ const alEntrar = {
     crearVisor('visor-1914', {
       tipo: 'esclusa',
       variante: '1914',
-      girar: true,
+      girar: false,
       glb: 'modelos/esclusa.glb',
       usarCamaraGLB: false,
-      enfoqueNodos: ['Agua Camara 1914', 'Entrada Hoja', 'Panamax']
+      enfoqueNodos: ['Agua Camara 1914', 'Entrada Hoja'],
+      seguimiento: { nodo: 'Panamax.001', focoBase: [0.0, 2.2, 0.0], offset: [-17.5, 11.5, 17.5], clampZ: [-16, 16] }
     }).then((v) => {
       if (!v) return;
       v.saltar({ barcoX: 0, compMar: 0, camara: 'orbita' });
@@ -535,17 +591,18 @@ const alEntrar = {
     crearVisor('visor-2016', {
       tipo: 'esclusa',
       variante: '2016',
-      girar: true,
+      girar: false,
       glb: 'modelos/esclusa.glb',
       usarCamaraGLB: false,
-      enfoqueNodos: ['Agua camara.001', 'Agua Tina 1', 'Agua Tina 3', 'Compuerta mar']
+      enfoqueNodos: ['Agua camara.001', 'Agua Tina 1', 'Agua Tina 3', 'Compuerta mar'],
+      seguimiento: { nodo: 'Neopanamax Recorrido', focoBase: [24.8, 2.3, 0.0], offset: [22.0, 13.0, 18.5], clampZ: [-16, 16] }
     }).then((v) => {
       if (!v) return;
       v.saltar({ barcoX: 0, compMar: 0, camara: 'orbita' });
       v.reproducirClipGLB('esclusaje_2016');
     });
   },
-  historia: () => { if (!visores['visor-historia']) reproducirClip('derrumbe'); },
+  historia: () => { if (!visores['visor-historia']) reproducirClip(clipActual); },
   reto: () => { if (preg === 0 && !respuestas.length) pintarReto(); dibujarInsignia(insigniaGanada); },
   viajeSalir: () => { callar(); rebobinar(false); salirExpo(); }
 };
