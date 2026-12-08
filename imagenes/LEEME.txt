@@ -1,0 +1,19 @@
+Subcarpetas de imágenes:
+
+1) imagenes/galeria/ — Renders de Blender y capturas del proyecto (.webp, ~1200 px de ancho):
+- galeria-01.webp
+- galeria-02.webp
+- galeria-03.webp
+- galeria-04.webp
+- galeria-05.webp
+- galeria-06.webp
+- galeria-07.webp
+- galeria-08.webp
+- galeria-09.webp
+
+2) imagenes/equipo/ — Fotos de los integrantes (.webp; si falta alguna, se muestran sus iniciales):
+- javier.webp
+- elvis.webp
+- julian.webp
+- wilson.webp
+- calvin.webp

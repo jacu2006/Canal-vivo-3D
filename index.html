@@ -1,0 +1,523 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>
+<title>Canal Vivo 3D</title>
+
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Recorre el Canal de Panamá en 3D, opera una esclusa y descubre por qué todo depende de la lluvia. Proyecto de Animación Digital, UTP.">
+<link rel="stylesheet" href="css/estilos.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./js/vendor/three/three.module.js",
+  "three/addons/": "./js/vendor/three/addons/"
+} }
+</script>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+
+<!-- Pantalla de carga (idea v4 · 03) -->
+<div class="carga" id="carga" role="status" aria-live="polite">
+  <div class="carga-gota" aria-hidden="true"><span id="carga-agua"></span></div>
+  <p class="carga-texto">Llenando la esclusa… <b id="carga-pct">0 %</b></p>
+  <p class="carga-dato" id="carga-dato"></p>
+</div>
+
+<header class="barra">
+  <div class="barra-in">
+    <a class="logo" href="#inicio" aria-label="Canal Vivo 3D, inicio">
+      <svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true"><rect x="0" y="10" width="9" height="10" rx="1.5" fill="var(--acento)"/><rect x="11" y="2" width="9" height="18" rx="1.5" fill="currentColor"/></svg>
+      Canal Vivo 3D
+    </a>
+    <nav class="menu" id="menu" aria-label="Secciones"></nav>
+    <div class="barra-der">
+      <button class="medidor" id="medidor" type="button" aria-label="Secciones exploradas">
+        <svg width="16" height="20" viewBox="0 0 28 36" aria-hidden="true"><defs><clipPath id="clip-gota"><path d="M14 1C14 1 2 15 2 23a12 12 0 0 0 24 0C26 15 14 1 14 1z"/></clipPath></defs><path d="M14 1C14 1 2 15 2 23a12 12 0 0 0 24 0C26 15 14 1 14 1z" fill="none" stroke="currentColor" stroke-width="2"/><rect id="medidor-agua" x="0" y="36" width="28" height="36" fill="var(--lago)" clip-path="url(#clip-gota)"/></svg>
+        <span id="medidor-txt">0/9</span>
+      </button>
+      <a class="btn btn-primario btn-cta" href="#viaje">Empezar recorrido</a>
+      <button class="btn-menu" id="btn-menu" type="button" aria-expanded="false" aria-controls="menu" aria-label="Abrir menú">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="contenido">
+
+<!-- ============ 01 · INICIO ============ -->
+<section class="vista" data-vista="inicio" aria-labelledby="t-inicio">
+  <div class="banda banda-papel">
+    <div class="envoltura hero">
+      <div class="hero-texto">
+        <p class="antetitulo">Proyecto de Animación Digital · UTP</p>
+        <h1 id="t-inicio">¿Cómo sube un barco 26 metros sin una sola bomba?</h1>
+        <p class="lead">Recorre el Canal de Panamá en 3D, opera una esclusa y descubre por qué todo depende de la lluvia.</p>
+        <div class="fila-botones">
+          <a class="btn btn-primario" href="#viaje">Empezar el recorrido · 8 min</a>
+          <a class="btn btn-enlace" href="#agua">Ir directo al simulador del agua</a>
+        </div>
+        <ul class="checks"><li>9 secciones</li><li>Funciona en el navegador</li><li>No necesitas instalar nada</li></ul>
+      </div>
+      <figure class="tarjeta perfil">
+        <figcaption class="perfil-titulo">Así se ve el Canal de lado</figcaption>
+        <svg viewBox="0 0 560 230" role="img" aria-label="Perfil del Canal: del Atlántico se sube 26 metros por tres esclusas al Lago Gatún y se baja al Pacífico por Pedro Miguel y Miraflores.">
+          <path d="M10 190 H92 V153 H106 V117 H120 V80 H340 V120 H400 V155 H414 V190 H550 V200 H10Z" fill="var(--agua-clara)"/>
+          <path d="M10 190 H92 V153 H106 V117 H120 V80 H340 V120 H400 V155 H414 V190 H550" fill="none" stroke="var(--canal)" stroke-width="2.5"/>
+          <line x1="10" y1="190" x2="550" y2="190" stroke="var(--gris)" stroke-dasharray="4 4" stroke-width="1"/>
+          <rect x="218" y="70" width="22" height="9" rx="1.5" fill="var(--tinta)"/>
+          <text x="230" y="102" text-anchor="middle" class="svg-txt fuerte">Lago Gatún</text>
+          <text x="140" y="72" class="svg-txt">26 m</text>
+          <text x="346" y="136" class="svg-txt">16.5 m</text>
+          <text x="10" y="212" class="svg-txt">Atlántico</text>
+          <text x="280" y="212" text-anchor="middle" class="svg-txt">Nivel del mar · 0 m</text>
+          <text x="550" y="212" text-anchor="end" class="svg-txt">Pacífico</text>
+          <g class="svg-num"><circle cx="106" cy="100" r="9"/><text x="106" y="104">1</text><circle cx="290" cy="58" r="9"/><text x="290" y="62">2</text><circle cx="370" cy="104" r="9"/><text x="370" y="108">3</text><circle cx="420" cy="140" r="9"/><text x="420" y="144">4</text></g>
+        </svg>
+        <ul class="leyenda">
+          <li><b>1</b> Esclusas de Gatún: 3 escalones de subida</li>
+          <li><b>2</b> Lago Gatún y Corte Culebra</li>
+          <li><b>3</b> Pedro Miguel: 1 escalón</li>
+          <li><b>4</b> Miraflores: 2 escalones de bajada</li>
+        </ul>
+        <p class="nota">Ruta de las esclusas originales. El dibujo no está a escala.</p>
+      </figure>
+    </div>
+  </div>
+
+  <div class="banda">
+    <div class="envoltura dos-col">
+      <div>
+        <h2>Elige por dónde empezar</h2>
+        <p class="gris">Si es tu primera vez, empieza por el viaje de la gota: en 3 minutos verás todo el Canal. Cada sección se puede ver por separado.</p>
+      </div>
+      <ol class="lista-secciones" id="lista-secciones"></ol>
+    </div>
+  </div>
+
+  <div class="banda banda-papel">
+    <div class="envoltura">
+      <h2>Tres datos que vas a entender al final</h2>
+      <div class="datos">
+        <div class="dato"><p class="cifra" data-contar="200" data-prefijo="≈" data-sufijo=" millones">≈200 millones</p><p>de litros de agua dulce usa cada barco en las esclusas originales.</p><p class="nota">Por eso el Canal depende tanto de la lluvia.</p></div>
+        <div class="dato"><p class="cifra" data-contar="22" data-sufijo=" barcos">22 barcos</p><p>al día cruzaban a finales de 2023, en plena sequía. Lo normal son unos 36.</p><p class="nota">Octubre de 2023 fue el mes más seco registrado en la cuenca.</p></div>
+        <div class="dato"><p class="cifra" data-contar="60" data-sufijo=" %">60 %</p><p>del agua reutilizan las tinas de las esclusas ampliadas en cada esclusaje.</p><p class="nota">Sin ellas, cada barco grande gastaría mucha más agua.</p></div>
+      </div>
+      <p class="nota">Fuentes: Autoridad del Canal de Panamá, TVN Noticias y Semanario Universidad.</p>
+    </div>
+  </div>
+
+  <div class="banda">
+    <div class="envoltura dos-col">
+      <div>
+        <h2>Por qué hicimos esto</h2>
+        <p class="gris">Somos cinco estudiantes de Ingeniería de Sistemas y Computación de la UTP. Todos crecimos viendo el Canal, pero casi nadie sabía explicarnos cómo funciona. Modelamos cada esclusa, barco y personaje en Blender para que tú sí puedas verlo.</p>
+        <a class="btn btn-secundario" href="#acerca">Ver cómo lo hicimos</a>
+      </div>
+      <ul class="equipo-mini" id="equipo-mini"></ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 02 · EL VIAJE DE LA GOTA ============ -->
+<section class="vista" data-vista="viaje" aria-labelledby="t-viaje" hidden>
+  <div class="banda banda-papel cabecera">
+    <div class="envoltura">
+      <p class="migas"><a href="#inicio">Inicio</a> › El viaje de la gota</p>
+      <h1 id="t-viaje">El viaje de la gota</h1>
+      <p class="lead">Un recorrido guiado de 3 minutos. Sigue a una gota de lluvia, mira cómo levanta a un barco en la esclusa y descubre por qué el Canal depende del agua.</p>
+      <p class="como-se-usa"><b>Cómo se usa:</b> usa Siguiente y Anterior, o las flechas del teclado.</p>
+    </div>
+  </div>
+  <div class="banda">
+    <div class="envoltura">
+      <ol class="pasos-etapas" id="etapas" aria-label="Etapas del viaje"></ol>
+      <div class="viaje" id="viaje-escenario">
+        <div class="tarjeta visor-tarjeta">
+          <div class="visor-cab"><h2 class="h3" id="viaje-titulo">Escena 1 de 9</h2><span class="chip chip-azul">Animación 3D</span></div>
+          <div class="visor" id="visor-viaje"><div class="anio-rebobinado" id="anio-rebobinado" hidden>2026</div></div>
+        </div>
+        <aside class="viaje-lado">
+          <div class="tarjeta luis">
+            <div class="luis-cab"><span class="avatar" aria-hidden="true">L</span><div><b>Luis, práctico del Canal</b><span>Personaje guía</span></div></div>
+            <p class="luis-dice" id="luis-dice" aria-live="polite"></p>
+          </div>
+          <div class="tarjeta opciones">
+            <label class="interruptor"><span>Subtítulos</span><input type="checkbox" id="op-subtitulos" checked><i></i></label>
+            <label class="interruptor"><span>Narración con audio</span><input type="checkbox" id="op-audio"><i></i></label>
+          </div>
+          <div class="fila-botones dos">
+            <button class="btn btn-secundario" id="ant" type="button">← Anterior</button>
+            <button class="btn btn-primario" id="sig" type="button">Siguiente →</button>
+          </div>
+          <button class="btn btn-enlace" id="btn-expo" type="button">▶ Modo exposición (pantalla completa y avance solo)</button>
+          <p class="nota">Atajos: ← y → para cambiar de escena, espacio para pausar el modo exposición.</p>
+        </aside>
+      </div>
+    </div>
+  </div>
+  <div class="banda banda-papel">
+    <div class="envoltura">
+      <h2>Todas las escenas</h2>
+      <p class="gris">Puedes saltar a cualquier escena.</p>
+      <ol class="tabla-escenas" id="tabla-escenas"></ol>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 03 · ¿CÓMO FUNCIONA? ============ -->
+<section class="vista" data-vista="como-funciona" aria-labelledby="t-como" hidden>
+  <div class="banda banda-papel cabecera">
+    <div class="envoltura">
+      <p class="migas"><a href="#inicio">Inicio</a> › ¿Cómo funciona?</p>
+      <h1 id="t-como">¿Cómo funciona una esclusa?</h1>
+      <p class="lead">Opera la esclusa tú mismo. Sigue los pasos en orden y mira qué pasa con el agua y con el barco.</p>
+      <p class="como-se-usa"><b>Cómo se usa:</b> haz clic en el paso que sigue. Si te equivocas de orden, te avisamos por qué.</p>
+    </div>
+  </div>
+  <div class="banda">
+    <div class="envoltura sim">
+      <div class="tarjeta pasos-sim">
+        <h2 class="h3">Pasos</h2>
+        <ol id="pasos-sim"></ol>
+      </div>
+      <div class="tarjeta">
+        <div class="visor-cab"><h2 class="h3" id="sim-titulo">Paso 1 de 5</h2><button class="btn btn-enlace" id="sim-reiniciar" type="button">Reiniciar</button></div>
+        <div class="visor" id="visor-sim"></div>
+        <dl class="estado-sim">
+          <div><dt>Compuerta del mar</dt><dd id="e-mar">Abierta</dd></div>
+          <div><dt>Válvulas</dt><dd id="e-valv">Cerradas</dd></div>
+          <div><dt>Compuerta del lago</dt><dd id="e-lago">Cerrada</dd></div>
+          <div><dt>Nivel en la cámara</dt><dd id="e-nivel">Bajo · 0 %</dd></div>
+        </dl>
+        <p class="aviso" id="sim-aviso" role="alert" hidden></p>
+      </div>
+    </div>
+  </div>
+  <div class="banda banda-papel">
+    <div class="envoltura">
+      <h2>Palabras clave</h2>
+      <dl class="palabras" id="palabras"></dl>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 04 · RECORRIDO ============ -->
+<section class="vista" data-vista="recorrido" aria-labelledby="t-rec" hidden>
+  <div class="banda banda-papel cabecera">
+    <div class="envoltura">
+      <p class="migas"><a href="#inicio">Inicio</a> › Recorrido</p>
+      <h1 id="t-rec">Recorrido del Canal</h1>
+      <p class="lead">Del Atlántico al Pacífico en 82 km. Toca un número en el mapa o elige un lugar de la tabla.</p>
+      <p class="como-se-usa"><b>Cómo se usa:</b> toca un punto para ver qué hay ahí; usa ‹ y › para ir al siguiente.</p>
+    </div>
+  </div>
+  <div class="banda">
+    <div class="envoltura mapa-grid">
+      <div class="tarjeta">
+        <div class="visor-cab"><h2 class="h3">Mapa del Canal</h2><span class="chip" id="mapa-badge">Mapa simplificado</span></div>
+        <div class="mapa-caja">
+          <div id="visor-mapa" class="visor visor-mapa oculto" aria-label="Mapa 3D interactivo del Canal de Panamá"></div>
+          <svg id="mapa" viewBox="0 0 600 360" role="group" aria-label="Mapa esquemático del Canal de Panamá">
+            <rect width="600" height="360" fill="var(--agua-clara)"/>
+            <path d="M0 70 C120 58 260 80 600 62 L600 300 C470 318 300 300 0 320 Z" fill="var(--tierra)"/>
+            <path d="M205 140 C230 128 290 140 296 170 C302 205 262 222 236 210 C206 196 196 160 205 140Z" fill="var(--lago-mapa)"/>
+            <path id="ruta" d="M176 58 C190 110 220 150 262 190 C300 222 340 254 372 284 L398 330" fill="none" stroke="var(--canal)" stroke-width="4" stroke-linecap="round"/>
+            <text x="16" y="30" class="svg-txt fuerte azul">Mar Caribe (Atlántico)</text>
+            <text x="226" y="235" class="svg-txt azul">Lago Gatún</text>
+            <text x="470" y="340" class="svg-txt fuerte azul">Océano Pacífico</text>
+            <g id="mapa-puntos"></g>
+          </svg>
+        </div>
+        <p class="nota" id="mapa-leyenda">Mapa esquemático, no está a escala. Los números coinciden con la tabla de abajo.</p>
+      </div>
+      <aside class="tarjeta ficha" id="ficha" aria-live="polite"></aside>
+    </div>
+  </div>
+  <div class="banda banda-papel">
+    <div class="envoltura">
+      <h2>Todos los puntos del recorrido</h2>
+      <div class="tabla-caja"><table class="tabla" id="tabla-puntos"><thead><tr><th>#</th><th>Lugar</th><th>Tipo</th><th>Qué saber</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 05 · ANTES Y AHORA ============ -->
+<section class="vista" data-vista="antes-y-ahora" aria-labelledby="t-aya" hidden>
+  <div class="banda banda-papel cabecera">
+    <div class="envoltura">
+      <p class="migas"><a href="#inicio">Inicio</a> › Antes y ahora</p>
+      <h1 id="t-aya">Antes y ahora</h1>
+      <p class="lead">Las esclusas de 1914 y las de 2016 hacen lo mismo, pero de forma distinta. Compáralas lado a lado.</p>
+      <p class="como-se-usa"><b>Cómo se usa:</b> gira cada modelo con el ratón; la tabla resume las diferencias.</p>
+    </div>
+  </div>
+  <div class="banda">
+    <div class="envoltura comparar">
+      <article class="tarjeta">
+        <div class="visor-cab"><h2 class="h3">Esclusas de 1914</h2><span class="chip">Gatún, Pedro Miguel y Miraflores</span></div>
+        <div class="visor visor-bajo" id="visor-1914"></div>
+        <ul class="viñetas"><li>Locomotoras (mulas) guían al barco</li><li>Compuertas de inglete</li><li>Sin tinas de ahorro</li></ul>
+        <button class="btn btn-secundario btn-chico" data-esclusaje="1914" type="button">▶ Ver un esclusaje</button>
+      </article>
+      <article class="tarjeta">
+        <div class="visor-cab"><h2 class="h3">Esclusas de 2016</h2><span class="chip">Agua Clara y Cocolí</span></div>
+        <div class="visor visor-bajo" id="visor-2016"></div>
+        <ul class="viñetas"><li>Remolcadores guían al barco</li><li>Compuertas rodantes</li><li>3 tinas: reutilizan hasta el 60 % del agua</li></ul>
+        <button class="btn btn-secundario btn-chico" data-esclusaje="2016" type="button">▶ Ver un esclusaje</button>
+      </article>
+    </div>
+  </div>
+  <div class="banda banda-papel">
+    <div class="envoltura">
+      <h2>Las diferencias, en una tabla</h2>
+      <div class="tabla-caja">
+        <table class="tabla">
+          <thead><tr><th>Característica</th><th>Esclusas de 1914</th><th>Esclusas de 2016</th></tr></thead>
+          <tbody>
+            <tr><td>Esclusas</td><td>Gatún, Pedro Miguel y Miraflores</td><td>Agua Clara y Cocolí</td></tr>
+            <tr><td>Tamaño de cada cámara</td><td>Unos 305 m de largo y 33.5 m de ancho</td><td>427 m de largo y 55 m de ancho</td></tr>
+            <tr><td>Compuertas</td><td>De inglete: se abren como dos hojas</td><td>Rodantes: se deslizan hacia un lado</td></tr>
+            <tr><td>Cómo se guía al barco</td><td>Locomotoras eléctricas (“mulas”)</td><td>Remolcadores</td></tr>
+            <tr><td>Ahorro de agua</td><td>No tienen tinas</td><td>3 tinas por cámara; reutilizan hasta el 60 %</td></tr>
+            <tr><td>Barco más grande</td><td>Panamax: hasta unos 5,000 contenedores</td><td>Neopanamax: más de 14,000 contenedores</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="nota">Ojo: las tinas no hacen que las esclusas nuevas gasten menos agua en total; reutilizan parte del agua que de otro modo iría al mar.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 06 · EL AGUA DEL CANAL ============ -->
+<section class="vista" data-vista="agua" aria-labelledby="t-agua" hidden>
+  <div class="banda banda-papel cabecera">
+    <div class="envoltura">
+      <p class="migas"><a href="#inicio">Inicio</a> › El agua del Canal</p>
+      <h1 id="t-agua">El agua del Canal</h1>
+      <p class="lead">Cada barco que cruza usa agua dulce del Lago Gatún. Aquí puedes simular qué pasa con el Canal cuando llueve menos.</p>
+      <p class="como-se-usa"><b>Cómo se usa:</b> elige cuánta lluvia cae y mira los resultados a la derecha.</p>
+    </div>
+  </div>
+  <div class="banda">
+    <div class="envoltura sim-agua">
+      <div class="tarjeta">
+        <div class="visor-cab"><h2 class="h3">Vista del Lago Gatún</h2><span class="chip chip-azul">Corte del lago</span></div>
+        <div class="lago-caja">
+          <svg viewBox="0 0 600 300" role="img" aria-label="Corte transversal del Lago Gatún con su nivel de agua">
+            <text x="60" y="44" class="svg-txt">Barcos esperando turno</text>
+            <g id="cola"></g>
+            <path d="M40 120 H120 L170 250 H430 L480 120 H560" fill="none" stroke="var(--tinta)" stroke-width="2.5"/>
+            <clipPath id="clip-lago"><path d="M120 120 L170 250 H430 L480 120Z"/></clipPath>
+            <rect id="lago-agua" x="100" y="160" width="400" height="120" fill="var(--agua-lago)" clip-path="url(#clip-lago)"/>
+            <line x1="130" y1="132" x2="470" y2="132" stroke="var(--canal)" stroke-dasharray="6 5" stroke-width="1.5"/>
+            <text x="470" y="126" text-anchor="end" class="svg-txt fuerte azul">Nivel máximo · 87.5 pies</text>
+            <line id="lago-linea" x1="130" y1="160" x2="470" y2="160" stroke="var(--sequia)" stroke-width="2"/>
+            <text id="lago-txt" x="470" y="154" text-anchor="end" class="svg-txt fuerte rojo">Nivel actual · ≈81 pies</text>
+          </svg>
+        </div>
+        <div class="contador" aria-live="off">
+          <p class="antetitulo">Desde que abriste esta página</p>
+          <p class="contador-num"><span id="contador">0</span> litros</p>
+          <p class="gris">de agua dulce del Lago Gatún han bajado al mar por las esclusas.</p>
+          <p class="nota">Estimación: ~36 tránsitos al día × ~200 millones de litros ÷ 86 400 s ≈ 83 000 litros por segundo.</p>
+        </div>
+      </div>
+      <aside class="tarjeta panel-agua">
+        <fieldset>
+          <legend class="h3">1. ¿Cuánta lluvia cae?</legend>
+          <div class="radios" id="lluvias"></div>
+        </fieldset>
+        <label class="interruptor grande"><span><b class="h3">2. Tinas de ahorro</b><small>Solo en las esclusas ampliadas</small></span><input type="checkbox" id="op-tinas" checked><i></i></label>
+        <div class="resultados" aria-live="polite">
+          <p class="antetitulo">Resultado</p>
+          <div class="res"><span>Nivel del lago</span><b id="r-nivel">≈85 pies</b><small>Nivel máximo de operación: 87.5 pies</small></div>
+          <div class="res"><span>Barcos que pueden cruzar</span><b id="r-barcos">36 por día</b><small>Lo normal: unos 36</small></div>
+          <div class="res"><span>Agua dulce por barco</span><b class="tinta">≈200 millones de litros</b><small id="r-agua-nota">No cambia: cada esclusaje usa lo mismo</small></div>
+        </div>
+        <div class="explica" id="explica" hidden><b>¿Por qué pasan menos barcos?</b><p>Si el lago baja, el Canal debe ahorrar agua. La única forma es hacer menos esclusajes, porque cada uno gasta casi la misma agua sin importar el tamaño del barco.</p></div>
+        <button class="btn btn-enlace" id="volver-normal" type="button">Volver a lluvia normal</button>
+        <p class="nota">Simulación educativa simplificada con datos públicos de la ACP. Los valores son aproximados.</p>
+      </aside>
+    </div>
+  </div>
+  <div class="banda banda-papel">
+    <div class="envoltura">
+      <div class="titulo-leyenda">
+        <div><h2>Lo que pasó de verdad</h2><p class="gris">Barcos que el Canal permitió cruzar por día durante la sequía</p></div>
+        <ul class="leyenda-barras"><li><i class="azul"></i>Operación normal o recuperación</li><li><i class="rojo"></i>Restricción fuerte (24 o menos)</li></ul>
+      </div>
+      <div class="tarjeta barras" id="barras" role="img" aria-label="Barcos por día: normal 36, agosto 2023 32, noviembre 2023 24, diciembre 2023 22, enero 2024 24, julio 2024 34."></div>
+      <p class="nota">Fuentes: Autoridad del Canal de Panamá, TVN Noticias, Agraria.pe y La Estrella de Panamá.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 07 · HISTORIA ============ -->
+<section class="vista" data-vista="historia" aria-labelledby="t-hist" hidden>
+  <div class="banda banda-papel cabecera">
+    <div class="envoltura">
+      <p class="migas"><a href="#inicio">Inicio</a> › Historia</p>
+      <h1 id="t-hist">Cómo el Canal llegó a depender del agua</h1>
+      <p class="lead">Ocho fechas que explican por qué el Canal funciona con lluvia: desde el intento francés hasta la sequía de 2023.</p>
+      <p class="como-se-usa"><b>Cómo se usa:</b> haz clic en una fecha; las que tienen escena 3D lo indican. Las escenas se encadenan con transiciones.</p>
+    </div>
+  </div>
+  <div class="banda">
+    <div class="envoltura historia">
+      <ol class="linea-tiempo" id="linea-tiempo"></ol>
+      <div class="historia-visor">
+        <div class="tarjeta">
+          <div class="visor-cab"><h2 class="h3" id="h-titulo">Derrumbes del Corte Culebra</h2><span class="chip chip-amarillo" id="h-anio">1907</span></div>
+          <div class="visor" id="visor-historia"></div>
+          <p class="gris" id="h-texto">Elige una fecha con escena 3D para reproducirla aquí.</p>
+          <div class="fila-botones">
+            <button class="btn btn-primario btn-chico" id="h-play" type="button">▶ Reproducir escena</button>
+            <button class="btn btn-secundario btn-chico" id="h-sig" type="button" hidden>Siguiente escena →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 08 · GALERÍA ============ -->
+<section class="vista" data-vista="galeria" aria-labelledby="t-gal" hidden>
+  <div class="banda banda-papel cabecera">
+    <div class="envoltura">
+      <p class="migas"><a href="#inicio">Inicio</a> › Galería</p>
+      <h1 id="t-gal">Cómo lo hicimos</h1>
+      <p class="lead">Capturas reales de nuestro proceso en Blender y en la página web. Cada imagen dice quién la hizo.</p>
+      <p class="como-se-usa"><b>Cómo se usa:</b> filtra por etapa; haz clic en una imagen para verla en grande.</p>
+    </div>
+  </div>
+  <div class="banda">
+    <div class="envoltura">
+      <div class="filtros" id="filtros" role="group" aria-label="Filtrar por etapa"></div>
+      <ul class="galeria" id="galeria"></ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 09 · ACERCA DE ============ -->
+<section class="vista" data-vista="acerca" aria-labelledby="t-acerca" hidden>
+  <div class="banda banda-papel cabecera">
+    <div class="envoltura">
+      <p class="migas"><a href="#inicio">Inicio</a> › Acerca de</p>
+      <h1 id="t-acerca">Acerca del proyecto</h1>
+      <p class="lead">Quiénes somos, qué problema quisimos resolver y con qué herramientas lo hicimos.</p>
+    </div>
+  </div>
+  <div class="banda">
+    <div class="envoltura dos-col ancho">
+      <div class="texto-largo">
+        <h2 class="h3">El problema</h2>
+        <p>Casi todos en Panamá conocemos el Canal, pero pocos saben explicar cómo sube un barco o por qué una sequía puede detener el comercio mundial. Los textos y las fotos no muestran bien un proceso que ocurre en movimiento.</p>
+        <h2 class="h3">Lo que hicimos</h2>
+        <p>Una página donde puedes seguir a una gota de lluvia, operar una esclusa y simular una sequía. Todos los modelos y animaciones los hicimos nosotros en Blender y se ven directamente en el navegador con Three.js.</p>
+      </div>
+      <dl class="tarjeta datos-curso">
+        <div><dt>Universidad</dt><dd>Universidad Tecnológica de Panamá</dd></div>
+        <div><dt>Facultad</dt><dd>Ingeniería de Sistemas Computacionales</dd></div>
+        <div><dt>Carrera</dt><dd>Lic. en Ingeniería de Sistemas y Computación</dd></div>
+        <div><dt>Asignatura</dt><dd>Animación Digital</dd></div>
+        <div><dt>Profesor</dt><dd>Ing. Samuel Jiménez</dd></div>
+        <div><dt>Semestre</dt><dd>II Semestre 2026</dd></div>
+      </dl>
+    </div>
+  </div>
+  <div class="banda banda-papel">
+    <div class="envoltura">
+      <h2>El equipo</h2>
+      <ul class="equipo" id="equipo"></ul>
+    </div>
+  </div>
+  <div class="banda">
+    <div class="envoltura dos-col ancho">
+      <div>
+        <h2>Herramientas</h2>
+        <dl class="herramientas">
+          <div><dt>Blender</dt><dd>Modelado, materiales, animación, Rigid Body y sonido</dd></div>
+          <div><dt>MakeHuman, Rigify y Mixamo</dt><dd>Personaje guía y su esqueleto</dd></div>
+          <div><dt>GLB/glTF con Draco</dt><dd>Exportar los modelos livianos para la web</dd></div>
+          <div><dt>HTML, CSS y JavaScript</dt><dd>Estructura, diseño e interacción</dd></div>
+          <div><dt>Three.js</dt><dd>Mostrar y animar los modelos 3D</dd></div>
+          <div><dt>Figma</dt><dd>Bocetos y prototipo de la página</dd></div>
+        </dl>
+      </div>
+      <div>
+        <h2>Fuentes</h2>
+        <ol class="fuentes">
+          <li>Autoridad del Canal de Panamá. <i>Descubre el Canal Ampliado</i>. pancanal.com</li>
+          <li>Autoridad del Canal de Panamá (2023). <i>Medidas de ahorro de agua</i>.</li>
+          <li>TVN Noticias (2023). <i>2023 es el año más seco en la historia del Canal de Panamá</i>.</li>
+          <li>Agraria.pe (2023). <i>Canal de Panamá aumentará los tránsitos diarios</i>.</li>
+          <li>Semanario Universidad (2024). <i>Canal de Panamá empieza a recuperar el tránsito de buques</i>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RETO FINAL (idea v4 · 05) ============ -->
+<section class="vista" data-vista="reto" aria-labelledby="t-reto" hidden>
+  <div class="banda banda-papel cabecera">
+    <div class="envoltura">
+      <p class="migas"><a href="#inicio">Inicio</a> › Reto</p>
+      <h1 id="t-reto">Reto: ¿ya eres práctico?</h1>
+      <p class="lead">Cinco preguntas sobre lo que viste. Acierta 4 y gana tu insignia de práctico honorario del Canal.</p>
+    </div>
+  </div>
+  <div class="banda">
+    <div class="envoltura reto">
+      <div class="tarjeta" id="reto-caja"></div>
+      <div class="insignia-caja">
+        <canvas id="insignia" width="600" height="760" aria-label="Insignia de práctico honorario"></canvas>
+        <label class="campo" for="reto-nombre">Tu nombre para la insignia<input id="reto-nombre" type="text" maxlength="28" placeholder="Escribe tu nombre"></label>
+        <button class="btn btn-primario" id="reto-descargar" type="button" disabled>Descargar insignia</button>
+        <p class="nota" id="reto-nota">Se desbloquea al acertar 4 de 5.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="pie">
+  <div class="envoltura pie-grid">
+    <div><b>Canal Vivo 3D</b><p>Proyecto semestral de Animación Digital<br>Licenciatura en Ingeniería de Sistemas y Computación · UTP<br>Prof. Samuel Jiménez · II Semestre 2026</p></div>
+    <div><b>Secciones</b><a href="#viaje">El viaje de la gota</a><a href="#como-funciona">¿Cómo funciona?</a><a href="#recorrido">Recorrido</a><a href="#agua">El agua del Canal</a></div>
+    <div><b>Más</b><a href="#antes-y-ahora">Antes y ahora</a><a href="#historia">Historia</a><a href="#galeria">Galería</a><a href="#acerca">Acerca de</a><a href="#reto">Reto final</a></div>
+    <div><b>Datos tomados de</b><span>Autoridad del Canal de Panamá</span><span>TVN Noticias</span><span>Semanario Universidad</span></div>
+  </div>
+  <p class="pie-firma envoltura">© 2026 Canal Vivo 3D · Javier Acuña, Elvis Li, Julián Mosquera, Wilson Wu y Calvin Zheng · Universidad Tecnológica de Panamá</p>
+</footer>
+
+<!-- Accesibilidad (idea v4 · 06) -->
+<button class="btn-a11y" id="btn-a11y" type="button" aria-expanded="false" aria-controls="panel-a11y" aria-label="Opciones de lectura">
+  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2" fill="currentColor"/><path d="M5 8.5l7 1.5 7-1.5M12 10v5m0 0l-3.5 6M12 15l3.5 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+</button>
+<div class="panel-a11y tarjeta" id="panel-a11y" hidden>
+  <p class="h3">Opciones de lectura</p>
+  <label class="interruptor"><span>Reducir movimiento</span><input type="checkbox" data-a11y="movimiento"><i></i></label>
+  <label class="interruptor"><span>Alto contraste</span><input type="checkbox" data-a11y="contraste"><i></i></label>
+  <label class="interruptor"><span>Texto más grande</span><input type="checkbox" data-a11y="texto"><i></i></label>
+  <label class="interruptor"><span>Visor 3D oscuro</span><input type="checkbox" data-a11y="oscuro"><i></i></label>
+  <p class="nota">Tecla <kbd>?</kbd> muestra los atajos del teclado.</p>
+</div>
+
+<!-- Visor de galería -->
+<div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Imagen ampliada">
+  <button class="lb-cerrar" id="lb-cerrar" type="button" aria-label="Cerrar">✕</button>
+  <button class="lb-flecha izq" id="lb-ant" type="button" aria-label="Imagen anterior">‹</button>
+  <figure><div class="lb-img" id="lb-img"></div><figcaption id="lb-pie"></figcaption></figure>
+  <button class="lb-flecha der" id="lb-sig" type="button" aria-label="Imagen siguiente">›</button>
+</div>
+
+<!-- Atajos -->
+<div class="atajos tarjeta" id="atajos" hidden role="dialog" aria-label="Atajos de teclado">
+  <p class="h3">Atajos de teclado</p>
+  <dl><div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Escena anterior / siguiente</dd></div><div><dt><kbd>Espacio</kbd></dt><dd>Pausar el modo exposición</dd></div><div><dt><kbd>1</kbd>…<kbd>9</kbd></dt><dd>Ir a una sección</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Cerrar ventanas</dd></div><div><dt><kbd>?</kbd></dt><dd>Mostrar u ocultar esta ayuda</dd></div></dl>
+</div>
+
+<div class="aviso-flotante" id="toast" role="status" hidden></div>
+
+<script type="module" src="js/main.js"></script>
+
+</body></html>
