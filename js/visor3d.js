@@ -163,18 +163,26 @@ const CAMARAS = {
 };
 
 export class Visor {
-  constructor(el, { tipo = 'esclusa', variante = '1914', glb = null, girar = false, usarCamaraGLB = false, enfoqueNodos = null, seguimiento = null, soloGLB = false, esMapa = false, onGLBCargado = null, onGLBError = null, onMarcadorClick = null, alListo = null } = {}) {
+  constructor(el, { tipo = 'esclusa', variante = '1914', glb = null, girar = false, usarCamaraGLB = false, enfoqueNodos = null, seguimiento = null, soloGLB = false, esMapa = false, esCuenca = false, onGLBCargado = null, onGLBError = null, onMarcadorClick = null, alListo = null } = {}) {
     this.el = el; this.tipo = tipo; this.variante = variante; this.girar = girar;
     this.usarCamaraGLB = !!usarCamaraGLB;
     this.enfoqueNodos = Array.isArray(enfoqueNodos) ? [...enfoqueNodos] : null;
     this.seguimiento = seguimiento ? { ...seguimiento } : null;
     this._nodoSeguido = null;
     this._usuarioMovioCam = false;
+    this._finSeguimientoHandler = null;
     this._tmpSegPos = new THREE.Vector3();
     this._tmpSegMira = new THREE.Vector3();
     this._tmpSegCam = new THREE.Vector3();
     this.soloGLB = !!soloGLB;
     this.esMapa = !!esMapa;
+    this.esCuenca = !!esCuenca;
+    this.esBajoDemanda = this.esMapa || this.esCuenca;
+    this.aguaLago = null;
+    this.aguaLagoYBase = 0;
+    this.barcosCuenca = [];
+    this._cuencaAnim = null;
+    this._vistaCuencaBase = null;
     this.onGLBCargado = onGLBCargado;
     this.onGLBError = onGLBError;
     this.onMarcadorClick = onMarcadorClick;
@@ -200,21 +208,21 @@ export class Visor {
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true; this.controls.maxPolarAngle = this.esMapa ? Math.PI * 0.46 : Math.PI * 0.49;
+    this.controls.enableDamping = true; this.controls.maxPolarAngle = this.esBajoDemanda ? Math.PI * 0.46 : Math.PI * 0.49;
     this.controls.minDistance = 12; this.controls.maxDistance = 220;
     this.controls.autoRotate = girar; this.controls.autoRotateSpeed = 0.6;
     this.controls.addEventListener('start', () => {
       this.camMeta = null;
       this._usuarioMovioCam = true;
       this._enInteraccion = true;
-      if (this.esMapa) this.solicitarRender();
+      if (this.esBajoDemanda) this.solicitarRender();
     });
     this.controls.addEventListener('end', () => {
       this._enInteraccion = false;
-      if (this.esMapa) this.solicitarRender(350);
+      if (this.esBajoDemanda) this.solicitarRender(350);
     });
     this.controls.addEventListener('change', () => {
-      if (this.esMapa && !this._enBucle) this.solicitarRender(320);
+      if (this.esBajoDemanda && !this._enBucle) this.solicitarRender(320);
     });
     this.camMeta = null; // animación de cámara
 
@@ -279,7 +287,7 @@ export class Visor {
     this._onVisibility = () => {
       if (document.hidden) this.pausar();
       else if (this.visible) {
-        if (this.esMapa) this.solicitarRender();
+        if (this.esBajoDemanda) this.solicitarRender();
         else this.reanudar();
       }
     };
@@ -290,7 +298,7 @@ export class Visor {
     this._io = new IntersectionObserver(([e]) => {
       this.visible = e.isIntersecting;
       if (this.visible && !document.hidden) {
-        if (this.esMapa) this.solicitarRender();
+        if (this.esBajoDemanda) this.solicitarRender();
         else this.reanudar();
       } else {
         this.pausar();
@@ -298,7 +306,7 @@ export class Visor {
     });
     this._io.observe(el);
     this.ajustar();
-    if (this.esMapa) this.solicitarRender();
+    if (this.esBajoDemanda) this.solicitarRender();
     else this.reanudar();
 
     if (glb) this.cargarGLB(glb).finally(() => !this.destruido && alListo && alListo());
@@ -345,7 +353,7 @@ export class Visor {
       else if (this.colorMarClaro) this.marInfinitoMat.color.copy(this.colorMarClaro);
       else this.marInfinitoMat.color.setHex(0x4b87a8);
     }
-    if (this.esMapa) this.solicitarRender();
+    if (this.esBajoDemanda) this.solicitarRender();
   }
 
   marcar(obj, nombre, texto) { obj.userData.nombre = nombre; obj.userData.texto = texto; this.seleccionables.push(obj); return obj; }
@@ -528,8 +536,15 @@ export class Visor {
     this._vistaPendienteGLB = null;
     this._ultimaVistaGLB = null;
     this._ultimaVistaNodos = null;
+    this.limpiarBloqueoSeguimiento();
     this._nodoSeguido = null;
     this._usuarioMovioCam = false;
+    this.controls.enabled = true;
+    this.aguaLago = null;
+    this.aguaLagoYBase = 0;
+    this.barcosCuenca = [];
+    this._cuencaAnim = null;
+    this._vistaCuencaBase = null;
     this.colorMarClaro = null;
     this.marcadoresMapa.clear();
     this.nodosMarcadores.clear();
@@ -723,6 +738,128 @@ export class Visor {
     if (enfocar) this.enfocarMarcador(indice);
   }
 
+  configurarCuenca() {
+    this.aguaLago = null;
+    this.aguaLagoYBase = 0;
+    this.barcosCuenca = [];
+    this._cuencaAnim = null;
+    if (!this.glb) return;
+
+    let aguaPrioritaria = null;
+    let aguaRespaldo = null;
+    const barcosEncontrados = [];
+    const yaEsBarco = (obj) => barcosEncontrados.some((b) => perteneceA(obj, b));
+
+    this.glb.traverse((o) => {
+      if (o === this.glb || !o.name) return;
+      const nom = normalizarNombre(o.name);
+      if (!aguaPrioritaria && nom.includes('agua') && (nom.includes('lago') || nom.includes('gatun'))) {
+        aguaPrioritaria = o;
+      } else if (!aguaRespaldo && nom.includes('agua') && !nom.includes('gota') && !nom.includes('particula') && !nom.includes('emisor')) {
+        aguaRespaldo = o;
+      }
+
+      if (yaEsBarco(o)) return;
+      const nomPadre = o.parent && o.parent !== this.glb ? normalizarNombre(o.parent.name) : '';
+      const descartar = nom.includes('terreno') || nom.includes('selva') || nom.includes('arbol')
+        || nom.includes('agua') || nom.includes('gota') || nom.includes('lluvia') || nom.includes('armature')
+        || nom.includes('nube') || nom.includes('roca') || nom.includes('represa') || nom.includes('muelle');
+      if (descartar) return;
+      const esNombreBarco = nom.includes('barco') || nom.includes('panamax') || nom.includes('buque');
+      const esHijoBarcos = (nomPadre.includes('barcos') || nomPadre.includes('maqueta')) && (o.isMesh || o.children?.length);
+      if (esNombreBarco || esHijoBarcos) {
+        barcosEncontrados.push(o);
+      }
+    });
+
+    this.aguaLago = aguaPrioritaria || aguaRespaldo;
+    if (this.aguaLago) this.aguaLagoYBase = this.aguaLago.position.y;
+
+    barcosEncontrados.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
+    this.barcosCuenca = barcosEncontrados.slice(0, 3).map((nodo) => ({ nodo, yBase: nodo.position.y }));
+
+    // Oculta nodos ajenos a la cuenca (como Armature/Luis o partículas sueltas fuera del diorama)
+    this.glb.children.forEach((hijo) => {
+      const n = normalizarNombre(hijo.name);
+      if (n.includes('armature') || n.includes('particula') || n.includes('emisor')) hijo.visible = false;
+    });
+  }
+
+  enfocarCuenca() {
+    if (!this.glb) return false;
+    this.glb.updateMatrixWorld(true);
+    let raizCuenca = null;
+    this.glb.traverse((o) => {
+      if (raizCuenca || o === this.glb || !o.name) return;
+      const n = normalizarNombre(o.name);
+      if (n.includes('cuencaygota') || (n.includes('cuenca') && o.children?.length > 2)) raizCuenca = o;
+    });
+    const objetivo = raizCuenca || this.glb;
+    const box = new THREE.Box3();
+    let encontrados = 0;
+    objetivo.traverse((o) => {
+      if (!o.isMesh || !o.visible || o === this.marInfinito) return;
+      const nom = normalizarNombre(`${o.name || ''} ${o.parent && o.parent !== this.glb ? o.parent.name || '' : ''}`);
+      if (nom.includes('fondomapa') || nom.includes('marinfinito') || nom.includes('basediorama')
+        || nom.includes('armature') || nom.includes('ch33') || nom.includes('luis') || nom.includes('casco')
+        || nom.includes('gota') || nom.includes('lluvia') || nom.includes('emisor') || nom.includes('particula')) return;
+      box.expandByObject(o);
+      encontrados++;
+    });
+    if (!encontrados || box.isEmpty()) box.setFromObject(objetivo);
+    if (box.isEmpty()) return false;
+
+    const boxRef = this.aguaLago ? new THREE.Box3().setFromObject(this.aguaLago) : box;
+    const centroAgua = !boxRef.isEmpty() ? boxRef.getCenter(new THREE.Vector3()) : box.getCenter(new THREE.Vector3());
+    const tamAgua = !boxRef.isEmpty() ? boxRef.getSize(new THREE.Vector3()) : box.getSize(new THREE.Vector3());
+    const centro = new THREE.Vector3(centroAgua.x - 1.2, centroAgua.y + 1.15, centroAgua.z);
+
+    const vFov = THREE.MathUtils.degToRad(this.camera.fov);
+    const aspect = Math.max(1, this.camera.aspect || 1.6);
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+    const anchoLago = Math.max(tamAgua.z, tamAgua.x * 0.8, 10);
+    const dist = Math.max((anchoLago * 0.72) / Math.tan(hFov / 2), 15.0);
+    // Vista frontal-elevada desde la represa (+X) mirando hacia el Lago Gatún, el río y las colinas (-X)
+    const dir = new THREE.Vector3(1.0, 0.50, 0.04).normalize();
+
+    this._vistaCuencaBase = { centro: centro.clone(), dist, dir: dir.clone() };
+    this.camMeta = null;
+    this.controls.target.copy(centro);
+    this.camera.position.copy(centro).addScaledVector(dir, dist);
+    this.controls.maxPolarAngle = Math.PI * 0.46;
+    this.controls.minDistance = 6;
+    this.controls.maxDistance = Math.max(dist * 3.2, 55);
+    this.camera.near = 0.2;
+    this.camera.far = Math.max(3000, dist * 12);
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.solicitarRender();
+    return true;
+  }
+
+  actualizarCuenca({ nivelAltura = 2.10, barcosVisibles = 3, inmediato = false } = {}) {
+    if (!this.esCuenca || !this.glb) return;
+    for (let i = 0; i < this.barcosCuenca.length; i++) {
+      this.barcosCuenca[i].nodo.visible = i < barcosVisibles;
+    }
+    if (!this.aguaLago) {
+      this.solicitarRender();
+      return;
+    }
+    const targetY = this.aguaLagoYBase + (nivelAltura - 2.10);
+    const sinMov = inmediato || document.documentElement.classList.contains('a11y-movimiento');
+    if (sinMov) {
+      this._cuencaAnim = null;
+      this.aguaLago.position.y = targetY;
+      const deltaY = targetY - this.aguaLagoYBase;
+      for (const b of this.barcosCuenca) b.nodo.position.y = b.yBase + deltaY;
+      this.solicitarRender();
+    } else {
+      this._cuencaAnim = { yIni: this.aguaLago.position.y, yFin: targetY, u: 0, dur: 0.7 };
+      this.solicitarRender(800);
+    }
+  }
+
   enfocarNodos(prefijos = this.enfoqueNodos, { forzar = false, factorDistancia = 1.15, factorLado = 1.25, dir = null } = {}) {
     if (!this.glb || !Array.isArray(prefijos) || !prefijos.length) return false;
     if (!forzar) {
@@ -907,6 +1044,10 @@ export class Visor {
           this.fondo(this.oscuro);
           if (this.esMapa) {
             this.enfocarMapa();
+            this.solicitarRender();
+          } else if (this.esCuenca) {
+            this.configurarCuenca();
+            this.enfocarCuenca();
             this.solicitarRender();
           } else if (this.seguimiento && !this.usarCamaraGLB) {
             this.iniciarSeguimiento(true);
@@ -1098,7 +1239,7 @@ export class Visor {
 
   ponerCamara(nombre, inmediato = false) {
     this._ultimaCamaraNombre = nombre;
-    if (this.glb && (this.usarCamaraGLB || this.esMapa || this.seguimiento || this.enfoqueNodos?.length)) return;
+    if (this.glb && (this.usarCamaraGLB || this.esMapa || this.esCuenca || this.seguimiento || this.enfoqueNodos?.length)) return;
     const c = CAMARAS[nombre]; if (!c) return;
     const pos = new THREE.Vector3(...c[0]); const mira = new THREE.Vector3(...c[1]);
     if (inmediato || document.documentElement.classList.contains('a11y-movimiento')) {
@@ -1109,9 +1250,13 @@ export class Visor {
   reencuadrar() {
     if (this.usarCamaraGLB || this.destruido) return;
     const sinMov = document.documentElement.classList.contains('a11y-movimiento');
-    if (this.esMapa) {
-      const base = this._vistaMapaBase;
-      if (!base) { this.enfocarMapa(); return; }
+    if (this.esMapa || this.esCuenca) {
+      const base = this.esMapa ? this._vistaMapaBase : this._vistaCuencaBase;
+      if (!base) {
+        if (this.esMapa) this.enfocarMapa();
+        else this.enfocarCuenca();
+        return;
+      }
       const pos = base.centro.clone().addScaledVector(base.dir, base.dist);
       const mira = base.centro.clone();
       if (sinMov) {
@@ -1170,18 +1315,53 @@ export class Visor {
     this.camMeta = null;
   }
 
+  limpiarBloqueoSeguimiento() {
+    if (this.mixer && this._finSeguimientoHandler) {
+      this.mixer.removeEventListener('finished', this._finSeguimientoHandler);
+      this._finSeguimientoHandler = null;
+    }
+  }
+
+  configurarSeguimiento(cfg, { inmediato = true } = {}) {
+    this.limpiarBloqueoSeguimiento();
+    if (!cfg) {
+      this.seguimiento = null;
+      this._nodoSeguido = null;
+      this.controls.enabled = true;
+      return false;
+    }
+    this.seguimiento = { ...cfg };
+    const ok = this.iniciarSeguimiento(inmediato);
+    if (cfg.bloquearControles && this.mixer && this.accionActiva) {
+      this.controls.enabled = false;
+      const accionObjetivo = this.accionActiva;
+      this._finSeguimientoHandler = (ev) => {
+        if (ev.action !== accionObjetivo) return;
+        this.limpiarBloqueoSeguimiento();
+        this.controls.enabled = true;
+        this._usuarioMovioCam = true;
+      };
+      this.mixer.addEventListener('finished', this._finSeguimientoHandler);
+    } else {
+      this.controls.enabled = true;
+    }
+    return ok;
+  }
+
   actualizarSeguimiento(dt, inmediato = false) {
     if (!this.seguimiento || !this.glb) return;
-    const { focoBase = [0, 2, 0], offset = [-18, 12, 18], clampZ = [-18, 18] } = this.seguimiento;
-    let z = focoBase[2];
+    const { focoBase = [0, 2, 0], offset = [-18, 12, 18], clampZ = [-18, 18], seguirX = false } = this.seguimiento;
+    let x = focoBase[0];
     let y = focoBase[1];
+    let z = focoBase[2];
     if (this._nodoSeguido) {
       this._nodoSeguido.getWorldPosition(this._tmpSegPos);
-      z = Math.max(clampZ[0], Math.min(clampZ[1], this._tmpSegPos.z));
+      if (seguirX) x = this._tmpSegPos.x;
+      z = Array.isArray(clampZ) ? Math.max(clampZ[0], Math.min(clampZ[1], this._tmpSegPos.z)) : this._tmpSegPos.z;
       y = Math.max(focoBase[1], this._tmpSegPos.y + 0.6);
     }
-    this._tmpSegMira.set(focoBase[0], y, z);
-    this._tmpSegCam.set(focoBase[0] + offset[0], y + offset[1], z + offset[2]);
+    this._tmpSegMira.set(x, y, z);
+    this._tmpSegCam.set(x + offset[0], y + offset[1], z + offset[2]);
     if (inmediato || document.documentElement.classList.contains('a11y-movimiento')) {
       this.controls.target.copy(this._tmpSegMira);
       this.camera.position.copy(this._tmpSegCam);
@@ -1258,7 +1438,7 @@ export class Visor {
       if (cam.isPerspectiveCamera) cam.aspect = w / h;
       cam.updateProjectionMatrix();
     }
-    if (this.esMapa) this.solicitarRender();
+    if (this.esBajoDemanda) this.solicitarRender();
   }
 
   pausar() {
@@ -1276,7 +1456,7 @@ export class Visor {
 
   reanudar() {
     if (this.destruido || !this.visible || document.hidden) return;
-    if (this.esMapa) this._hastaRender = Math.max(this._hastaRender, performance.now() + 320);
+    if (this.esBajoDemanda) this._hastaRender = Math.max(this._hastaRender, performance.now() + 320);
     this.programarBucle();
   }
 
@@ -1293,6 +1473,7 @@ export class Visor {
     this._cargaToken++;
     this.pausar();
     this.limpiarSecuenciaGLB();
+    this.limpiarBloqueoSeguimiento();
     if (this.mixer) {
       this.mixer.stopAllAction();
       if (this.glb) this.mixer.uncacheRoot(this.glb);
@@ -1340,7 +1521,17 @@ export class Visor {
       this.camera.position.lerpVectors(m.desdeP, m.pos, k); this.controls.target.lerpVectors(m.desdeM, m.mira, k);
       if (m.u >= 1) this.camMeta = null;
     }
-    if (this.mixer) this.mixer.update(dt);
+    if (this._cuencaAnim && this.aguaLago) {
+      const c = this._cuencaAnim;
+      c.u = Math.min(1, c.u + dt / c.dur);
+      const k = c.u < 0.5 ? 2 * c.u * c.u : 1 - Math.pow(-2 * c.u + 2, 2) / 2;
+      const yActual = lerp(c.yIni, c.yFin, k);
+      this.aguaLago.position.y = yActual;
+      const deltaY = yActual - this.aguaLagoYBase;
+      for (const b of this.barcosCuenca) b.nodo.position.y = b.yBase + deltaY;
+      if (c.u >= 1) this._cuencaAnim = null;
+    }
+    if (this.mixer && !this.esCuenca) this.mixer.update(dt);
     this.frameActual = this.obtenerFrameActual();
     if (this.seguimiento && this.glb && !this._usuarioMovioCam && !this.usarCamaraGLB && !this.camMeta) {
       this.actualizarSeguimiento(dt, sinMov);
@@ -1351,12 +1542,12 @@ export class Visor {
     const camActiva = this.obtenerCamaraActiva(this.frameActual);
     let movio = false;
     if (camActiva === this.camera) {
-      if (this.esMapa) {
+      if (this.esBajoDemanda) {
         this._prevCamPos.copy(this.camera.position);
         this._prevCtrlTgt.copy(this.controls.target);
       }
       this.controls.update();
-      if (this.esMapa) {
+      if (this.esBajoDemanda) {
         movio = this._prevCamPos.distanceToSquared(this.camera.position) > 1e-7
           || this._prevCtrlTgt.distanceToSquared(this.controls.target) > 1e-7;
         if (movio) this._hastaRender = Math.max(this._hastaRender, performance.now() + 300);
@@ -1366,9 +1557,9 @@ export class Visor {
     this.renderer.render(this.scene, camActiva);
     this._enBucle = false;
 
-    if (!this.esMapa) {
+    if (!this.esBajoDemanda) {
       if (this.rafId === null) this.rafId = requestAnimationFrame(this.bucle);
-    } else if (this.camMeta || this._enInteraccion || this.necesitaRender || movio || performance.now() < this._hastaRender) {
+    } else if (this.camMeta || this._cuencaAnim || this._enInteraccion || this.necesitaRender || movio || performance.now() < this._hastaRender) {
       if (this.rafId === null) this.rafId = requestAnimationFrame(this.bucle);
     }
   }

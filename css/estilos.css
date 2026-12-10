@@ -324,26 +324,62 @@ kbd {
   background: var(--lago) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 7.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat;
 }
 .perfil { display: grid; gap: 14px; margin: 0; box-shadow: var(--sombra-2); padding: 24px; }
+.perfil-cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 14px; }
 .perfil-titulo { font: var(--t3); color: var(--marino); }
-.perfil svg { width: 100%; height: auto; }
+.perfil-controles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.perfil-altura {
+  font: 600 .8125rem/1.2 var(--fuente);
+  color: var(--canal);
+  background: var(--agua-clara);
+  padding: 5px 10px;
+  border-radius: var(--radio-boton);
+  font-variant-numeric: tabular-nums;
+}
+.btn-sm { min-height: 32px; padding: 6px 12px; font-size: .8125rem; }
+.perfil-svg { display: block; width: 100%; height: auto; }
+.perfil-svg .perfil-muros line { stroke: var(--linea-fuerte); stroke-width: 1.4; stroke-dasharray: 2 2; }
+.perfil-svg .perfil-marcador { cursor: pointer; outline: none; }
+.perfil-svg .perfil-marcador .perfil-anillo { fill: none; stroke: var(--canal); stroke-width: 2; opacity: 0; transition: opacity .18s var(--curva); }
+.perfil-svg .perfil-marcador:hover .perfil-anillo,
+.perfil-svg .perfil-marcador:focus-visible .perfil-anillo,
+.perfil-svg .perfil-marcador.activo .perfil-anillo { opacity: 1; }
+.perfil-svg .perfil-marcador.activo circle:not(.perfil-anillo) { stroke: var(--marino); stroke-width: 1.6; }
 .svg-txt { font: 500 11px var(--fuente); fill: var(--gris); }
 .svg-txt.fuerte { font-weight: 600; fill: var(--tinta); }
 .svg-txt.azul { fill: var(--canal); }
 .svg-txt.rojo { fill: var(--sequia); }
 .svg-num circle { fill: var(--acento); }
-.svg-num text { font: 700 10px var(--fuente); fill: var(--tinta); text-anchor: middle; }
-.leyenda { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; font: var(--peq); }
+.svg-num text { font: 700 10px var(--fuente); fill: var(--tinta); text-anchor: middle; pointer-events: none; }
+.leyenda { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font: var(--peq); }
 .leyenda b {
+  flex: none;
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 4px;
   background: var(--acento);
   color: var(--tinta);
-  font-size: .7rem;
-  margin-right: 6px;
+  font-size: .72rem;
 }
+.perfil-paso {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: var(--radio-boton);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tinta);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color .16s var(--curva), border-color .16s var(--curva);
+}
+.perfil-paso:hover { background: var(--papel); border-color: var(--linea); }
+.perfil-paso.activo { background: var(--agua-clara); border-color: var(--canal); color: var(--marino); }
+.perfil-paso:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
 
 .lista-secciones { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .lista-secciones a {
@@ -765,8 +801,10 @@ kbd {
 
 /* ---------- Agua ---------- */
 .sim-agua { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.lago-caja { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio-boton); }
-.lago-caja svg { display: block; width: 100%; height: auto; }
+.lago-caja { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio-boton); overflow: hidden; }
+.lago-caja .oculto { display: none; }
+.visor-agua { aspect-ratio: auto; height: 360px; min-height: 280px; border: 0; border-radius: 8px; overflow: hidden; }
+.lago-caja > svg { display: block; width: 100%; height: auto; }
 #lago-agua, #lago-linea, #lago-txt { transition: y .8s var(--curva), y1 .8s var(--curva), y2 .8s var(--curva); }
 .contador { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--linea); display: grid; gap: 6px; }
 .contador-num { font: var(--dato); letter-spacing: -0.02em; color: var(--canal); font-variant-numeric: tabular-nums; }
@@ -1240,6 +1278,10 @@ i.rojo { background: var(--sequia); }
 }
 .a11y-oscuro .visor-etiqueta strong { color: var(--acento); }
 .a11y-oscuro .visor-fallo { color: var(--pie-texto); }
+.a11y-oscuro .perfil-altura { background: var(--noche); color: var(--pie-texto); }
+.a11y-oscuro .perfil-paso.activo { background: var(--noche); border-color: var(--acento); color: var(--blanco); }
+.a11y-oscuro .perfil-svg .perfil-muros line { stroke: var(--pie-suave); }
+.a11y-contraste .perfil-paso.activo { border-width: 2px; }
 
 .a11y-movimiento *, .a11y-movimiento *::before, .a11y-movimiento *::after {
   animation-duration: .001ms !important;
@@ -1311,5 +1353,6 @@ i.rojo { background: var(--sequia); }
   .herramientas div, .datos-curso div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .visor { aspect-ratio: 4 / 3; }
   .visor-mapa { aspect-ratio: auto; height: 320px; }
+  .visor-agua { aspect-ratio: auto; height: 260px; }
   .visor-pista { font-size: .75rem; }
 }

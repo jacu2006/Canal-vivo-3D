@@ -56,25 +56,83 @@
         <ul class="checks"><li>9 secciones</li><li>Funciona en el navegador</li><li>No necesitas instalar nada</li></ul>
       </div>
       <figure class="tarjeta perfil">
-        <figcaption class="perfil-titulo">Así se ve el Canal de lado</figcaption>
-        <svg viewBox="0 0 560 230" role="img" aria-label="Perfil del Canal: del Atlántico se sube 26 metros por tres esclusas al Lago Gatún y se baja al Pacífico por Pedro Miguel y Miraflores.">
-          <path d="M10 190 H92 V153 H106 V117 H120 V80 H340 V120 H400 V155 H414 V190 H550 V200 H10Z" fill="var(--agua-clara)"/>
-          <path d="M10 190 H92 V153 H106 V117 H120 V80 H340 V120 H400 V155 H414 V190 H550" fill="none" stroke="var(--canal)" stroke-width="2.5"/>
-          <line x1="10" y1="190" x2="550" y2="190" stroke="var(--gris)" stroke-dasharray="4 4" stroke-width="1"/>
-          <rect x="218" y="70" width="22" height="9" rx="1.5" fill="var(--tinta)"/>
-          <text x="230" y="102" text-anchor="middle" class="svg-txt fuerte">Lago Gatún</text>
-          <text x="140" y="72" class="svg-txt">26 m</text>
-          <text x="346" y="136" class="svg-txt">16.5 m</text>
-          <text x="10" y="212" class="svg-txt">Atlántico</text>
-          <text x="280" y="212" text-anchor="middle" class="svg-txt">Nivel del mar · 0 m</text>
-          <text x="550" y="212" text-anchor="end" class="svg-txt">Pacífico</text>
-          <g class="svg-num"><circle cx="106" cy="100" r="9"/><text x="106" y="104">1</text><circle cx="290" cy="58" r="9"/><text x="290" y="62">2</text><circle cx="370" cy="104" r="9"/><text x="370" y="108">3</text><circle cx="420" cy="140" r="9"/><text x="420" y="144">4</text></g>
+        <figcaption class="perfil-cabecera">
+          <span class="perfil-titulo">Así se ve el Canal de lado</span>
+          <div class="perfil-controles">
+            <span id="perfil-altura" class="perfil-altura">Lago Gatún · 26 m</span>
+            <button type="button" id="perfil-simular" class="btn btn-secundario btn-sm">▶ Simular cruce</button>
+          </div>
+        </figcaption>
+        <svg id="svg-perfil-canal" class="perfil-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 250" role="img" aria-label="Perfil hidráulico interactivo del Canal: del Atlántico se sube 26 metros por las tres esclusas de Gatún al Lago Gatún y se baja al Pacífico por Pedro Miguel y Miraflores.">
+          <defs>
+            <linearGradient id="perfil-agua-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--canal)" stop-opacity=".34"/>
+              <stop offset="100%" stop-color="var(--agua-clara)" stop-opacity=".08"/>
+            </linearGradient>
+            <linearGradient id="perfil-suelo-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--tierra)" stop-opacity=".8"/>
+              <stop offset="100%" stop-color="var(--papel)" stop-opacity=".1"/>
+            </linearGradient>
+          </defs>
+          <!-- Silueta sutil de colinas y Corte Culebra -->
+          <path d="M232 70 Q282 44 334 58 Q386 38 434 54 Q456 60 468 70 Z" fill="url(#perfil-suelo-grad)" opacity=".7"/>
+          <!-- Base de concreto/suelo bajo el perfil -->
+          <path d="M16 200 H122 V157 H158 V114 H194 V70 H468 V118 H552 V159 H590 V200 H744 V216 H16 Z" fill="url(#perfil-suelo-grad)"/>
+          <!-- Cuerpo de agua con degradado vertical -->
+          <path d="M16 200 H122 V157 H158 V114 H194 V70 H468 V118 H552 V159 H590 V200 H744 V210 H16 Z" fill="url(#perfil-agua-grad)"/>
+          <!-- Muros y compuertas de las cámaras -->
+          <g class="perfil-muros">
+            <line x1="122" y1="154" x2="122" y2="206"/>
+            <line x1="158" y1="111" x2="158" y2="206"/>
+            <line x1="194" y1="67" x2="194" y2="206"/>
+            <line x1="230" y1="67" x2="230" y2="206"/>
+            <line x1="468" y1="67" x2="468" y2="206"/>
+            <line x1="552" y1="115" x2="552" y2="206"/>
+            <line x1="590" y1="156" x2="590" y2="206"/>
+            <line x1="628" y1="196" x2="628" y2="206"/>
+          </g>
+          <!-- Línea superior de nivel de agua -->
+          <path d="M16 200 H122 V157 H158 V114 H194 V70 H468 V118 H552 V159 H590 V200 H744" fill="none" stroke="var(--canal)" stroke-width="2.6" stroke-linejoin="round"/>
+          <!-- Línea punteada de nivel del mar (0 m) -->
+          <line x1="16" y1="200" x2="744" y2="200" stroke="var(--gris)" stroke-dasharray="5 5" stroke-width="1"/>
+          <!-- Barco vectorial estilizado (origen en línea de flotación) -->
+          <g id="perfil-barco" transform="translate(349, 70)">
+            <path d="M-20 -1 L-17 -8 H16 L22 -1 Z" fill="var(--marino)"/>
+            <line x1="-18" y1="-1" x2="20" y2="-1" stroke="var(--canal)" stroke-width="1.5"/>
+            <rect x="-15" y="-15" width="7" height="7" rx="1" fill="var(--blanco)" stroke="var(--marino)" stroke-width=".9"/>
+            <rect x="-13" y="-18" width="2.6" height="3" rx=".5" fill="var(--sequia)"/>
+            <rect x="-6" y="-12" width="6.5" height="4" rx=".6" fill="var(--acento)"/>
+            <rect x="1.5" y="-12" width="6.5" height="4" rx=".6" fill="var(--lago)"/>
+            <rect x="9" y="-12" width="5.5" height="4" rx=".6" fill="var(--canal)"/>
+          </g>
+          <!-- Cotas y etiquetas -->
+          <text x="238" y="60" class="svg-txt">26 m</text>
+          <text x="349" y="98" text-anchor="middle" class="svg-txt fuerte">Lago Gatún</text>
+          <text x="510" y="140" text-anchor="middle" class="svg-txt">16.5 m</text>
+          <text x="16" y="232" class="svg-txt">Atlántico</text>
+          <text x="380" y="232" text-anchor="middle" class="svg-txt">Nivel del mar · 0 m</text>
+          <text x="744" y="232" text-anchor="end" class="svg-txt">Pacífico</text>
+          <!-- Marcadores interactivos 1–4 -->
+          <g class="svg-num">
+            <g class="perfil-marcador" data-tramo="1" role="button" tabindex="0" aria-label="Tramo 1: Esclusas de Gatún, 3 escalones de subida">
+              <circle class="perfil-anillo" cx="158" cy="92" r="15"/><circle cx="158" cy="92" r="11"/><text x="158" y="96">1</text>
+            </g>
+            <g class="perfil-marcador activo" data-tramo="2" role="button" tabindex="0" aria-label="Tramo 2: Lago Gatún y Corte Culebra, 26 metros">
+              <circle class="perfil-anillo" cx="396" cy="40" r="15"/><circle cx="396" cy="40" r="11"/><text x="396" y="44">2</text>
+            </g>
+            <g class="perfil-marcador" data-tramo="3" role="button" tabindex="0" aria-label="Tramo 3: Pedro Miguel, 1 escalón de bajada a 16.5 metros">
+              <circle class="perfil-anillo" cx="510" cy="92" r="15"/><circle cx="510" cy="92" r="11"/><text x="510" y="96">3</text>
+            </g>
+            <g class="perfil-marcador" data-tramo="4" role="button" tabindex="0" aria-label="Tramo 4: Miraflores, 2 escalones de bajada al Pacífico">
+              <circle class="perfil-anillo" cx="590" cy="134" r="15"/><circle cx="590" cy="134" r="11"/><text x="590" y="138">4</text>
+            </g>
+          </g>
         </svg>
         <ul class="leyenda">
-          <li><b>1</b> Esclusas de Gatún: 3 escalones de subida</li>
-          <li><b>2</b> Lago Gatún y Corte Culebra</li>
-          <li><b>3</b> Pedro Miguel: 1 escalón</li>
-          <li><b>4</b> Miraflores: 2 escalones de bajada</li>
+          <li><button type="button" class="perfil-paso" data-tramo="1" aria-pressed="false"><b>1</b><span>Esclusas de Gatún: 3 escalones de subida</span></button></li>
+          <li><button type="button" class="perfil-paso activo" data-tramo="2" aria-pressed="true"><b>2</b><span>Lago Gatún y Corte Culebra</span></button></li>
+          <li><button type="button" class="perfil-paso" data-tramo="3" aria-pressed="false"><b>3</b><span>Pedro Miguel: 1 escalón</span></button></li>
+          <li><button type="button" class="perfil-paso" data-tramo="4" aria-pressed="false"><b>4</b><span>Miraflores: 2 escalones de bajada</span></button></li>
         </ul>
         <p class="nota">Ruta de las esclusas originales. El dibujo no está a escala.</p>
       </figure>
@@ -298,9 +356,10 @@
   <div class="banda">
     <div class="envoltura sim-agua">
       <div class="tarjeta">
-        <div class="visor-cab"><h2 class="h3">Vista del Lago Gatún</h2><span class="chip chip-azul">Corte del lago</span></div>
+        <div class="visor-cab"><h2 class="h3">Vista del Lago Gatún</h2><span class="chip chip-azul" id="agua-badge">Corte del lago</span></div>
         <div class="lago-caja">
-          <svg viewBox="0 0 600 300" role="img" aria-label="Corte transversal del Lago Gatún con su nivel de agua">
+          <div id="visor-agua" class="visor visor-agua oculto" aria-label="Vista 3D interactiva del Lago Gatún"></div>
+          <svg id="lago-svg" viewBox="0 0 600 300" role="img" aria-label="Corte transversal del Lago Gatún con su nivel de agua">
             <text x="60" y="44" class="svg-txt">Barcos esperando turno</text>
             <g id="cola"></g>
             <path d="M40 120 H120 L170 250 H430 L480 120 H560" fill="none" stroke="var(--tinta)" stroke-width="2.5"/>

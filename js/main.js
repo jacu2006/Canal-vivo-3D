@@ -27,6 +27,7 @@ const VISORES_POR_VISTA = {
   viaje: ['visor-viaje'],
   'como-funciona': ['visor-sim'],
   recorrido: ['visor-mapa'],
+  agua: ['visor-agua'],
   'antes-y-ahora': ['visor-1914', 'visor-2016'],
   historia: ['visor-historia']
 };
@@ -83,6 +84,7 @@ function mostrar(nombre) {
   if (!VISTAS.includes(nombre)) nombre = 'inicio';
   detenerAudio();
   if (vistaActual === 'viaje' && nombre !== 'viaje') alEntrar.viajeSalir?.();
+  if (vistaActual === 'inicio' && nombre !== 'inicio') detenerPerfilCanal?.();
   if (vistaActual === 'historia' && nombre !== 'historia') clearTimeout(clipFin);
   if (nombre !== 'como-funciona' && simIntervalo) { clearInterval(simIntervalo); simIntervalo = null; }
   if (nombre !== 'agua' && aguaIntervalo) { clearInterval(aguaIntervalo); aguaIntervalo = null; }
@@ -169,6 +171,183 @@ const obsCifras = new IntersectionObserver((entradas) => {
   }
 }, { threshold: 0.6 });
 $$('[data-contar]').forEach((el) => obsCifras.observe(el));
+
+// Perfil hidráulico 2D interactivo ("Así se ve el Canal de lado")
+let detenerPerfilCanal = null;
+function iniciarPerfilCanal() {
+  const svg = $('#svg-perfil-canal');
+  const barco = $('#perfil-barco');
+  const btn = $('#perfil-simular');
+  const lblAltura = $('#perfil-altura');
+  if (!svg || !barco || !btn || !lblAltura) return;
+
+  const RUTA = [
+    { x: 54,  y: 200, metros: 0,    tramo: 1, etiqueta: 'Atlántico',         dur: 0 },
+    { x: 140, y: 200, metros: 0,    tramo: 1, etiqueta: 'Esclusas de Gatún', dur: 0.75 },
+    { x: 140, y: 157, metros: 8.7,  tramo: 1, etiqueta: 'Esclusas de Gatún', dur: 0.85 },
+    { x: 176, y: 157, metros: 8.7,  tramo: 1, etiqueta: 'Esclusas de Gatún', dur: 0.50 },
+    { x: 176, y: 114, metros: 17.3, tramo: 1, etiqueta: 'Esclusas de Gatún', dur: 0.85 },
+    { x: 212, y: 114, metros: 17.3, tramo: 1, etiqueta: 'Esclusas de Gatún', dur: 0.50 },
+    { x: 212, y: 70,  metros: 26,   tramo: 1, etiqueta: 'Esclusas de Gatún', dur: 0.85 },
+    { x: 349, y: 70,  metros: 26,   tramo: 2, etiqueta: 'Lago Gatún',        dur: 1.40 },
+    { x: 460, y: 70,  metros: 26,   tramo: 2, etiqueta: 'Corte Culebra',     dur: 1.05 },
+    { x: 490, y: 70,  metros: 26,   tramo: 3, etiqueta: 'Pedro Miguel',      dur: 0.45 },
+    { x: 490, y: 118, metros: 16.5, tramo: 3, etiqueta: 'Pedro Miguel',      dur: 0.85 },
+    { x: 571, y: 118, metros: 16.5, tramo: 3, etiqueta: 'Lago Miraflores',   dur: 0.80 },
+    { x: 571, y: 159, metros: 8.25, tramo: 4, etiqueta: 'Miraflores',        dur: 0.80 },
+    { x: 609, y: 159, metros: 8.25, tramo: 4, etiqueta: 'Miraflores',        dur: 0.50 },
+    { x: 609, y: 200, metros: 0,    tramo: 4, etiqueta: 'Miraflores',        dur: 0.80 },
+    { x: 706, y: 200, metros: 0,    tramo: 4, etiqueta: 'Pacífico',          dur: 0.85 }
+  ];
+  const TOTAL_DUR = RUTA.reduce((acc, p) => acc + p.dur, 0);
+  const TRAMOS = {
+    1: { x: 176, y: 114, metros: 17.3, tramo: 1, etiqueta: 'Esclusas de Gatún' },
+    2: { x: 349, y: 70,  metros: 26,   tramo: 2, etiqueta: 'Lago Gatún' },
+    3: { x: 510, y: 118, metros: 16.5, tramo: 3, etiqueta: 'Pedro Miguel' },
+    4: { x: 571, y: 159, metros: 8.25, tramo: 4, etiqueta: 'Miraflores' }
+  };
+
+  let rafId = null;
+  let corriendo = false;
+  let tSim = 0;
+  let posActual = { ...TRAMOS[2] };
+  let ultimoT = 0;
+  let transManual = null;
+
+  const fmtMetros = (m) => {
+    const r = Math.round(m * 10) / 10;
+    return Number.isInteger(r) ? `${r} m` : `${r.toFixed(1)} m`;
+  };
+  const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+
+  function pintarEstado(p) {
+    posActual = { ...p };
+    barco.setAttribute('transform', `translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
+    lblAltura.textContent = `${p.etiqueta} · ${fmtMetros(p.metros)}`;
+    $$('.perfil-marcador', svg).forEach((g) => g.classList.toggle('activo', +g.dataset.tramo === p.tramo));
+    $$('.perfil-paso').forEach((b) => {
+      const act = +b.dataset.tramo === p.tramo;
+      b.classList.toggle('activo', act);
+      b.setAttribute('aria-pressed', String(act));
+    });
+  }
+
+  function muestrearRuta(t) {
+    let acum = 0;
+    for (let i = 1; i < RUTA.length; i++) {
+      const prev = RUTA[i - 1], curr = RUTA[i];
+      if (t <= acum + curr.dur || i === RUTA.length - 1) {
+        const u = curr.dur > 0 ? Math.max(0, Math.min(1, (t - acum) / curr.dur)) : 1;
+        const k = ease(u);
+        return {
+          x: prev.x + (curr.x - prev.x) * k,
+          y: prev.y + (curr.y - prev.y) * k,
+          metros: prev.metros + (curr.metros - prev.metros) * k,
+          tramo: curr.tramo,
+          etiqueta: curr.etiqueta
+        };
+      }
+      acum += curr.dur;
+    }
+    return RUTA[RUTA.length - 1];
+  }
+
+  function cancelarAnim() {
+    if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+    corriendo = false;
+    transManual = null;
+  }
+
+  function tick(ahora) {
+    rafId = null;
+    if (vistaActual !== 'inicio') { cancelarAnim(); return; }
+    const dt = Math.min((ahora - ultimoT) / 1000, 0.05);
+    ultimoT = ahora;
+    if (transManual) {
+      transManual.u = Math.min(1, transManual.u + dt / 0.55);
+      const k = ease(transManual.u);
+      const a = transManual.desde, b = transManual.hacia;
+      pintarEstado({
+        x: a.x + (b.x - a.x) * k,
+        y: a.y + (b.y - a.y) * k,
+        metros: a.metros + (b.metros - a.metros) * k,
+        tramo: b.tramo,
+        etiqueta: b.etiqueta
+      });
+      if (transManual.u < 1) rafId = requestAnimationFrame(tick);
+      else transManual = null;
+      return;
+    }
+    if (!corriendo) return;
+    tSim += dt;
+    if (tSim >= TOTAL_DUR) {
+      tSim = TOTAL_DUR;
+      pintarEstado(RUTA[RUTA.length - 1]);
+      corriendo = false;
+      btn.textContent = '↺ Repetir cruce';
+      return;
+    }
+    pintarEstado(muestrearRuta(tSim));
+    rafId = requestAnimationFrame(tick);
+  }
+
+  detenerPerfilCanal = () => {
+    const estabaCorriendo = corriendo;
+    cancelarAnim();
+    if (estabaCorriendo && tSim > 0 && tSim < TOTAL_DUR) btn.textContent = '▶ Continuar';
+  };
+
+  btn.addEventListener('click', () => {
+    if (corriendo) {
+      cancelarAnim();
+      btn.textContent = '▶ Continuar';
+      return;
+    }
+    transManual = null;
+    if (tSim <= 0 || tSim >= TOTAL_DUR) {
+      tSim = 0;
+      pintarEstado(RUTA[0]);
+    }
+    if (sinMovimiento()) {
+      tSim = TOTAL_DUR;
+      pintarEstado(RUTA[RUTA.length - 1]);
+      btn.textContent = '↺ Repetir cruce';
+      return;
+    }
+    corriendo = true;
+    btn.textContent = '⏸ Pausar';
+    ultimoT = performance.now();
+    rafId = requestAnimationFrame(tick);
+  });
+
+  function irTramo(num) {
+    const destino = TRAMOS[num];
+    if (!destino) return;
+    cancelarAnim();
+    tSim = 0;
+    btn.textContent = '▶ Simular cruce';
+    if (sinMovimiento()) {
+      pintarEstado(destino);
+      return;
+    }
+    transManual = { desde: { ...posActual }, hacia: destino, u: 0 };
+    ultimoT = performance.now();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  $$('.perfil-marcador', svg).forEach((g) => {
+    g.addEventListener('click', () => irTramo(+g.dataset.tramo));
+    g.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); irTramo(+g.dataset.tramo); }
+    });
+  });
+  $$('.perfil-paso').forEach((b) => {
+    b.addEventListener('click', () => irTramo(+b.dataset.tramo));
+  });
+
+  pintarEstado(TRAMOS[2]);
+}
+iniciarPerfilCanal();
 
 // ================= EL VIAJE DE LA GOTA =================
 let escena = 0, expoTimer = null, expoActivo = false, expoPausado = false, rebobinadoT = null;
@@ -479,6 +658,22 @@ irPunto(punto);
 
 // ================= EL AGUA DEL CANAL =================
 let lluvia = 'sequia';
+const ALTURAS_CUENCA = {
+  mucha:  { altura: 2.32, barcos: 3 },
+  normal: { altura: 2.10, barcos: 3 },
+  poca:   { altura: 1.78, barcos: 2 },
+  sequia: { altura: 1.45, barcos: 1 }
+};
+function datosCuencaActual() {
+  const base = ALTURAS_CUENCA[lluvia] || ALTURAS_CUENCA.normal;
+  const tinas = $('#op-tinas').checked;
+  const l = LLUVIAS[lluvia];
+  const castigo = tinas ? 0 : { mucha: 0, normal: 0, poca: 2, sequia: 3 }[lluvia];
+  const transitos = l.transitos - castigo;
+  const bonusTinas = tinas && (lluvia === 'poca' || lluvia === 'sequia') ? 0.08 : 0;
+  const barcosVisibles = lluvia === 'sequia' ? (transitos > 28 ? 2 : 1) : base.barcos;
+  return { nivelAltura: base.altura + bonusTinas, barcosVisibles };
+}
 $('#lluvias').innerHTML = Object.entries(LLUVIAS).map(([k, l]) => `<label class="radio"><input type="radio" name="lluvia" value="${k}" id="ll-${k}"${k === lluvia ? ' checked' : ''}>${l.nombre}</label>`).join('');
 function calcularAgua() {
   const l = LLUVIAS[lluvia]; const tinas = $('#op-tinas').checked;
@@ -493,6 +688,7 @@ function calcularAgua() {
   $('#lago-txt').setAttribute('y', y - 6); $('#lago-txt').textContent = `Nivel actual · ≈${l.nivel} pies`;
   const espera = l.espera + (castigo ? 2 : 0);
   $('#cola').innerHTML = Array.from({ length: espera }, (_, i) => `<rect x="${60 + (i % 12) * 40}" y="${56 + Math.floor(i / 12) * 14}" width="30" height="7" rx="1.5" fill="var(--tinta)"/>`).join('');
+  if (visores['visor-agua']?.glb) visores['visor-agua'].actualizarCuenca(datosCuencaActual());
 }
 $('#lluvias').addEventListener('change', (e) => { lluvia = e.target.value; calcularAgua(); });
 $('#op-tinas').addEventListener('change', calcularAgua);
@@ -563,8 +759,16 @@ async function reproducirClip(nombre) {
     if (vistaActual !== 'historia' || clipActual !== nombre) return;
     v.clipHistoria(nombre);
     if (esAncon && v.glb) {
-      v.enfocarNodos(enfoqueNodos);
+      v.configurarSeguimiento({
+        nodo: 'Vapor Ancon',
+        focoBase: [5.16, 1.8, 0],
+        offset: [-14.5, 9.5, 14.5],
+        clampZ: null,
+        seguirX: true,
+        bloquearControles: true
+      }, { inmediato: true });
     } else if (!esAncon && v.glb && CAMARAS_HISTORIA[nombre]) {
+      v.configurarSeguimiento(null);
       const cam = CAMARAS_HISTORIA[nombre];
       v.moverCamaraGLB(cam.pos, cam.mira, { dur: cam.dur, inmediato: !eraMismoGLB });
     }
@@ -717,6 +921,27 @@ const alEntrar = {
   agua: () => {
     actualizarContadorAgua();
     if (!aguaIntervalo && vistaActual === 'agua') aguaIntervalo = setInterval(actualizarContadorAgua, 120);
+    if (visores['visor-agua']) return;
+    crearVisor('visor-agua', {
+      tipo: 'cuenca',
+      glb: 'modelos/cuenca.glb',
+      soloGLB: true,
+      esCuenca: true,
+      usarCamaraGLB: false,
+      onGLBCargado: (v) => {
+        $('#lago-svg')?.classList.add('oculto');
+        $('#visor-agua')?.classList.remove('oculto');
+        const badge = $('#agua-badge');
+        if (badge) badge.textContent = 'Lago Gatún 3D';
+        v.ajustar();
+        v.enfocarCuenca();
+        v.actualizarCuenca({ ...datosCuencaActual(), inmediato: true });
+      },
+      onGLBError: () => {
+        $('#visor-agua')?.classList.add('oculto');
+        $('#lago-svg')?.classList.remove('oculto');
+      }
+    });
   },
   recorrido: () => {
     if (visores['visor-mapa']) return;
