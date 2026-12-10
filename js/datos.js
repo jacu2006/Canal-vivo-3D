@@ -8,46 +8,55 @@ export const ETAPAS = ['Nube', 'Río', 'Lago Gatún', 'Esclusa', 'Océano'];
 export const ESCENAS = [
   {
     titulo: 'Nube y selva', corto: 'Se forma la gota y cae sobre la cuenca', etapa: 0, clip: 'Escena1_Nube',
+    audio: './audio/escena-01.mp3',
     luis: '“Hola, soy Luis, práctico del Canal. Esta gota acaba de caer sobre la selva de la cuenca. Síguela: va a mover un barco.”',
     estado: { camara: 'nube', nube: 1, gotaRuta: 'caida', nivel: 0, compMar: 0, compLago: 0, barcoX: -44 }
   },
   {
     titulo: 'Río', corto: 'La gota corre hacia el lago', etapa: 1, clip: 'Escena2_Rio',
+    audio: './audio/escena-02.mp3',
     luis: '“La gota baja por el río Chagres. Todos los ríos de la cuenca llevan la lluvia hasta el mismo lugar: el lago.”',
     estado: { camara: 'rio', nube: 0, gotaRuta: 'rio', nivel: 0, compMar: 0, compLago: 0, barcoX: -44 }
   },
   {
     titulo: 'Lago Gatún', corto: '26 m sobre el nivel del mar', etapa: 2, clip: 'Escena3_Lago',
+    audio: './audio/escena-03.mp3',
     luis: '“Este es el Lago Gatún, 26 metros sobre el nivel del mar. Aquí se guarda el agua de todo el Canal.”',
     estado: { camara: 'lago', nube: 0, gotaRuta: 'lago', nivel: 0, compMar: 0, compLago: 0, barcoX: -44 }
   },
   {
     titulo: 'Barco en espera', corto: 'Un barco llega desde el océano', etapa: 3, clip: 'Escena4_Entrada',
+    audio: './audio/escena-04.mp3',
     luis: '“Un barco llega desde el mar. Está 26 metros más abajo que el lago. Se abre la compuerta del mar y el barco entra a la cámara.”',
     estado: { camara: 'lateral', nube: 0, gotaRuta: 'lago', nivel: 0, compMar: 1, compLago: 0, barcoX: 0 }
   },
   {
     titulo: 'Llenado', corto: 'La gota llena la cámara y el barco sube', etapa: 3, clip: 'Escena5_Llenado',
+    audio: './audio/escena-05.mp3',
     luis: '“Ahora se abren las válvulas. Nuestra gota baja por la alcantarilla, entra por el fondo de la cámara y, junto con millones de litros más, levanta al barco. Sin bombas: solo gravedad.”',
     estado: { camara: 'corte', nube: 0, gotaRuta: 'llenado', nivel: 1, compMar: 0, compLago: 0, barcoX: 0, valvula: 1 }
   },
   {
     titulo: 'Salida al lago', corto: 'El barco sigue hacia el Lago Gatún', etapa: 3, clip: 'Escena6_Salida',
+    audio: './audio/escena-06.mp3',
     luis: '“Los niveles ya son iguales. Se abre la compuerta del lago y el barco sigue su camino.”',
     estado: { camara: 'detras', nube: 0, gotaRuta: null, nivel: 1, compMar: 0, compLago: 1, barcoX: 44 }
   },
   {
     titulo: 'Vaciado', corto: 'La gota sale hacia el océano', etapa: 4, clip: 'Escena7_Vaciado',
+    audio: './audio/escena-07.mp3',
     luis: '“Para bajar se hace al revés: el agua de la cámara sale hacia el mar. Nuestra gota termina su viaje en el océano.”',
     estado: { camara: 'corte', nube: 0, gotaRuta: 'vaciado', nivel: 0, compMar: 0, compLago: 0, barcoX: 44, valvula: 1 }
   },
   {
     titulo: 'Cierre', corto: 'El Canal se mueve con lluvia', etapa: 4, clip: 'Escena8_Cierre',
+    audio: './audio/escena-08.mp3',
     luis: '“Cada barco que cruza manda al mar unos 200 millones de litros de agua dulce. El Canal no se mueve con motores: se mueve con lluvia.”',
     estado: { camara: 'general', nube: 1, gotaRuta: null, nivel: 0, compMar: 0, compLago: 0, barcoX: 44 }
   },
   {
     titulo: 'Rebobinado del lago', corto: 'El lago se vacía en el tiempo hasta 1906: así empieza la Historia', etapa: 4, clip: 'Escena9_Rebobinado',
+    audio: './audio/escena-09.mp3',
     luis: '“Pero no siempre hubo lago. Volvamos atrás en el tiempo… hasta 1906, cuando se decidió hacer un canal con esclusas.”',
     estado: { camara: 'general', nube: 0, gotaRuta: null, nivel: 0, compMar: 0, compLago: 0, barcoX: 44, rebobinar: 1 }
   }
@@ -121,6 +130,12 @@ export const CLIPS_HISTORIA = {
   derrumbe:   { titulo: 'Derrumbes del Corte Culebra', anio: '1907', dura: 9, siguiente: 'inundacion', texto: 'Las laderas del corte ceden una y otra vez. Hubo que sacar mucha más tierra de la que se había calculado.' },
   inundacion: { titulo: 'El corte se inunda', anio: '1913', dura: 8, siguiente: 'ancon', texto: 'Se cierra la represa de Gatún y el agua del Chagres sube hasta llenar el corte: nace el lago.' },
   ancon:      { titulo: 'El vapor Ancón cruza el Canal', anio: '15 de agosto de 1914', dura: 14, siguiente: null, texto: 'Primer tránsito oficial. Desde ese día, cada barco que cruza depende del agua del lago.' }
+};
+
+export const AUDIOS_HISTORIA = {
+  derrumbe: './audio/historia-derrumbe.mp3',
+  inundacion: './audio/historia-inundacion.mp3',
+  ancon: './audio/historia-ancon.mp3'
 };
 
 // Galería: pongan cada captura en imagenes/galeria/ con este nombre (.webp o .jpg de unos 1200 px).
@@ -208,7 +223,7 @@ export const SUBCLIPS_GLB = {
   Escena5_Llenado: [792, 1055],
   Escena6_Salida: [1056, 1211],
   Escena7_Vaciado: [1212, 1535],
-  Escena8_Cierre: [2400, 2543],
+  Escena8_Cierre: [3064, 3171],
   Escena9_Rebobinado: [1553, 2384],
   barco_entrar: [577, 739],
   compuerta_mar_cerrar: [746, 936],
@@ -221,6 +236,12 @@ export const SUBCLIPS_GLB = {
   esclusaje_1914: [577, 1177],
   esclusaje_2016: [1800, 2399],
   ancon: [2544, 3063]
+};
+
+// Subclips (rangos 1-based de Blender) del clip maestro en modelos/historia.glb.
+export const SUBCLIPS_HISTORIA_GLB = {
+  derrumbe: [1, 130],
+  inundacion: [131, 251]
 };
 
 // Cambios de cámara del recorrido en Blender (ordenados por fotograma 1-based).

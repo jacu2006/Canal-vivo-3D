@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { PIEZAS_3D, FPS_GLB, SUBCLIPS_GLB, CAMARAS_VIAJE, PUNTOS } from './datos.js';
+import { PIEZAS_3D, FPS_GLB, SUBCLIPS_GLB, SUBCLIPS_HISTORIA_GLB, CAMARAS_VIAJE, PUNTOS } from './datos.js';
 
 const C = {
   mar: 0x3d7fb0, lago: 0x2f8a86, concreto: 0xcfcabd, borde: 0xa59f90, tierra: 0xc2ad84, selva: 0x3e7f55,
@@ -231,6 +231,14 @@ export class Visor {
     this._cargaToken = 0;
     this._pendienteGLB = null;
     this._vistaPendienteGLB = null;
+    this._ultimaVistaGLB = null;
+    this._ultimaVistaNodos = null;
+    this._ultimaCamaraNombre = null;
+    this._humoGrupo = null;
+    this._humoBocanadas = [];
+    this._emisorHumo = null;
+    this._vaporAncon = null;
+    this._tmpHumoOrigen = new THREE.Vector3();
     this.marcadoresMapa = new Map();
     this.nodosMarcadores = new Map();
     this.marcadorActivo = -1;
@@ -499,6 +507,7 @@ export class Visor {
       if (this.glb) this.mixer.uncacheRoot(this.glb);
       this.mixer = null;
     }
+    this.limpiarHumoAncon();
     if (this.glb) {
       this.seleccionables = this.seleccionables.filter((o) => !perteneceA(o, this.glb));
       liberarArbol(this.glb);
@@ -517,6 +526,8 @@ export class Visor {
     this.urlGLBActual = null;
     this._pendienteGLB = null;
     this._vistaPendienteGLB = null;
+    this._ultimaVistaGLB = null;
+    this._ultimaVistaNodos = null;
     this._nodoSeguido = null;
     this._usuarioMovioCam = false;
     this.colorMarClaro = null;
@@ -747,8 +758,10 @@ export class Visor {
     const dirNorm = (dir ? dir.clone() : new THREE.Vector3(-0.68, 0.52, 0.72)).normalize();
 
     this.camMeta = null;
+    this._ultimaVistaGLB = null;
     this.controls.target.copy(centro);
     this.camera.position.copy(centro).addScaledVector(dirNorm, dist);
+    this._ultimaVistaNodos = { pos: this.camera.position.clone(), mira: centro.clone() };
     this.controls.minDistance = Math.max(2, radio * 0.35);
     this.controls.maxDistance = Math.max(dist * 3.5, radio * 6, 120);
     this.camera.near = Math.max(0.1, Math.min(0.5, radio * 0.01));
@@ -855,10 +868,12 @@ export class Visor {
           if (clipsBase.length) {
             const clipMaestro = clipsBase.reduce((max, c) => (c.duration > max.duration ? c : max), clipsBase[0]);
             const durMax = clipMaestro.duration;
+            const esHistoria = /historia\.glb$/i.test(url) || normalizarNombre(clipMaestro.name).includes('historiacorte');
+            const mapaSubclips = esHistoria ? SUBCLIPS_HISTORIA_GLB : SUBCLIPS_GLB;
             const existentes = new Set(clipsBase.map((c) => normalizarNombre(c.name)));
-            const faltan = Object.keys(SUBCLIPS_GLB).some((n) => !existentes.has(normalizarNombre(n)));
+            const faltan = Object.keys(mapaSubclips).some((n) => !existentes.has(normalizarNombre(n)));
             if ((clipsBase.length === 1 || faltan) && durMax > 0) {
-              for (const [nombre, [ini, fin]] of Object.entries(SUBCLIPS_GLB)) {
+              for (const [nombre, [ini, fin]] of Object.entries(mapaSubclips)) {
                 if (existentes.has(normalizarNombre(nombre))) {
                   this.rangosSubclips[nombre] = { ini, fin };
                   continue;
@@ -888,6 +903,7 @@ export class Visor {
           }
 
           this.ubicarMarInfinito();
+          this.iniciarHumoAncon();
           this.fondo(this.oscuro);
           if (this.esMapa) {
             this.enfocarMapa();
@@ -997,6 +1013,7 @@ export class Visor {
     this.accionActiva = a;
     this.clipActualNombre = clip.name;
     this.mixer.update(0);
+    this.reiniciarHumoAncon();
     if (this.usarCamaraGLB && clip.name === 'Escena9_Rebobinado') {
       this.enfocarNodos(['Agua Lago Gatun.001', 'Agua Lago Gatun', 'Terreno Cuenca'], {
         forzar: true,
@@ -1030,6 +1047,7 @@ export class Visor {
     this.accionActiva = a;
     this.clipActualNombre = clip.name;
     this.mixer.update(0);
+    this.reiniciarHumoAncon();
     return a;
   }
 
@@ -1079,12 +1097,50 @@ export class Visor {
   saltar(e) { this.estado(e); Object.assign(this.s, this.t); }
 
   ponerCamara(nombre, inmediato = false) {
+    this._ultimaCamaraNombre = nombre;
     if (this.glb && (this.usarCamaraGLB || this.esMapa || this.seguimiento || this.enfoqueNodos?.length)) return;
     const c = CAMARAS[nombre]; if (!c) return;
     const pos = new THREE.Vector3(...c[0]); const mira = new THREE.Vector3(...c[1]);
     if (inmediato || document.documentElement.classList.contains('a11y-movimiento')) {
       this.camera.position.copy(pos); this.controls.target.copy(mira); this.camMeta = null;
     } else this.camMeta = { pos, mira, desdeP: this.camera.position.clone(), desdeM: this.controls.target.clone(), u: 0 };
+  }
+
+  reencuadrar() {
+    if (this.usarCamaraGLB || this.destruido) return;
+    const sinMov = document.documentElement.classList.contains('a11y-movimiento');
+    if (this.esMapa) {
+      const base = this._vistaMapaBase;
+      if (!base) { this.enfocarMapa(); return; }
+      const pos = base.centro.clone().addScaledVector(base.dir, base.dist);
+      const mira = base.centro.clone();
+      if (sinMov) {
+        this.camera.position.copy(pos); this.controls.target.copy(mira); this.camMeta = null; this.controls.update();
+      } else {
+        this.camMeta = { pos, mira, desdeP: this.camera.position.clone(), desdeM: this.controls.target.clone(), u: 0, dur: 0.85 };
+      }
+      this.solicitarRender(950);
+      return;
+    }
+    if (this.seguimiento && this.glb) {
+      this.reactivarSeguimiento();
+      return;
+    }
+    if (this._ultimaVistaGLB && this.glb) {
+      const v = this._ultimaVistaGLB;
+      this.moverCamaraGLB(v.pos, v.mira, { dur: 0.9, inmediato: sinMov });
+      return;
+    }
+    if (this._ultimaVistaNodos && this.glb) {
+      const { pos, mira } = this._ultimaVistaNodos;
+      if (sinMov) {
+        this.camera.position.copy(pos); this.controls.target.copy(mira); this.camMeta = null; this.controls.update();
+      } else {
+        this.camMeta = { pos: pos.clone(), mira: mira.clone(), desdeP: this.camera.position.clone(), desdeM: this.controls.target.clone(), u: 0, dur: 0.9 };
+      }
+      return;
+    }
+    this.ponerCamara(this._ultimaCamaraNombre || (this.tipo === 'corte' ? 'h_derrumbe' : 'orbita'), sinMov);
   }
 
   iniciarSeguimiento(inmediato = false) {
@@ -1139,6 +1195,7 @@ export class Visor {
 
   moverCamaraGLB(posArr, miraArr, { dur = 1.4, inmediato = false } = {}) {
     if (this.usarCamaraGLB) return false;
+    this._ultimaVistaGLB = { pos: [...posArr], mira: [...miraArr] };
     if (!this.glb) {
       this._vistaPendienteGLB = { pos: posArr, mira: miraArr, dur, inmediato };
       return false;
@@ -1267,7 +1324,7 @@ export class Visor {
     }
     this.barraCarga?.remove();
     this.etiqueta?.remove();
-    this.el.querySelectorAll('.visor-pista').forEach((n) => n.remove());
+    this.el.querySelectorAll('.visor-pista, .visor-reencuadrar').forEach((n) => n.remove());
   }
 
   // ---------- Bucle ----------
@@ -1288,6 +1345,7 @@ export class Visor {
     if (this.seguimiento && this.glb && !this._usuarioMovioCam && !this.usarCamaraGLB && !this.camMeta) {
       this.actualizarSeguimiento(dt, sinMov);
     }
+    if (this._humoGrupo && this._emisorHumo) this.animarHumoAncon(sinMov ? 0 : dt);
     if (this.tipo === 'esclusa' && this.provisional) this.animarEsclusa(sinMov ? 10 : dt);
     if (this.tipo === 'corte' && this.provisional && this.provisional.visible) this.animarCorte(dt);
     const camActiva = this.obtenerCamaraActiva(this.frameActual);
@@ -1312,6 +1370,116 @@ export class Visor {
       if (this.rafId === null) this.rafId = requestAnimationFrame(this.bucle);
     } else if (this.camMeta || this._enInteraccion || this.necesitaRender || movio || performance.now() < this._hastaRender) {
       if (this.rafId === null) this.rafId = requestAnimationFrame(this.bucle);
+    }
+  }
+
+  limpiarHumoAncon() {
+    if (this._humoGrupo) {
+      this.scene.remove(this._humoGrupo);
+      liberarArbol(this._humoGrupo);
+      this._humoGrupo = null;
+    }
+    this._humoBocanadas = [];
+    this._emisorHumo = null;
+    this._vaporAncon = null;
+  }
+
+  reiniciarHumoAncon() {
+    for (let i = 0; i < this._humoBocanadas.length; i++) {
+      const p = this._humoBocanadas[i];
+      p.u = i / this._humoBocanadas.length;
+      p.iniciado = false;
+      p.mesh.visible = false;
+    }
+  }
+
+  iniciarHumoAncon() {
+    this.limpiarHumoAncon();
+    if (!this.glb || this.esMapa) return;
+    let emisor = null;
+    let vapor = null;
+    let bocanadaSrc = null;
+    this.glb.traverse((o) => {
+      if (!o.name) return;
+      const n = normalizarNombre(o.name);
+      if (!emisor && n === 'anconhumoemisor') emisor = o;
+      else if (!vapor && n === 'vaporancon') vapor = o;
+      else if (!bocanadaSrc && o.isMesh && n === 'anconhumobocanada') bocanadaSrc = o;
+    });
+    if (!emisor) return;
+    this._emisorHumo = emisor;
+    this._vaporAncon = vapor;
+
+    const geo = bocanadaSrc?.geometry ? bocanadaSrc.geometry.clone() : new THREE.IcosahedronGeometry(0.9, 1);
+    const matSrc = bocanadaSrc ? (Array.isArray(bocanadaSrc.material) ? bocanadaSrc.material[0] : bocanadaSrc.material) : null;
+    const colorBase = matSrc?.color ? matSrc.color.clone() : new THREE.Color(0xdcdcdc);
+
+    const grupo = new THREE.Group();
+    grupo.name = 'HumoAnconFX';
+    grupo.visible = false;
+    const total = 14;
+    for (let i = 0; i < total; i++) {
+      const m = new THREE.MeshStandardMaterial({
+        color: colorBase,
+        roughness: 0.95,
+        metalness: 0,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.visible = false;
+      grupo.add(mesh);
+      this._humoBocanadas.push({
+        mesh,
+        mat: m,
+        u: i / total,
+        vida: 2.3 + (i % 5) * 0.22,
+        dx: ((i % 3) - 1) * 0.45 + (Math.random() - 0.5) * 0.35,
+        dz: 0.55 + Math.random() * 0.65,
+        escala: 0.85 + (i % 4) * 0.14,
+        giro: (Math.random() - 0.5) * 1.1,
+        origen: new THREE.Vector3(),
+        iniciado: false
+      });
+    }
+    this._humoGrupo = grupo;
+    this.scene.add(grupo);
+  }
+
+  animarHumoAncon(dt) {
+    const activo = this._vaporAncon
+      ? this._vaporAncon.scale.lengthSq() > 1e-4
+      : this.clipActualNombre === 'ancon';
+    if (!activo) {
+      if (this._humoGrupo.visible) this._humoGrupo.visible = false;
+      return;
+    }
+    this._humoGrupo.visible = true;
+    this._emisorHumo.updateWorldMatrix(true, false);
+    this._emisorHumo.getWorldPosition(this._tmpHumoOrigen);
+
+    for (const p of this._humoBocanadas) {
+      if (!this.pausadoGLB && dt > 0) p.u += dt / p.vida;
+      if (!p.iniciado || p.u >= 1) {
+        if (p.u >= 1) p.u %= 1;
+        p.origen.copy(this._tmpHumoOrigen);
+        p.origen.y += 0.15;
+        p.iniciado = true;
+      }
+      const u = p.u;
+      p.mesh.visible = true;
+      p.mesh.position.set(
+        p.origen.x + p.dx * u,
+        p.origen.y + u * 2.7,
+        p.origen.z + p.dz * u
+      );
+      const s = (0.16 + u * 0.46) * p.escala;
+      p.mesh.scale.setScalar(s);
+      if (!this.pausadoGLB && dt > 0) p.mesh.rotation.y += p.giro * dt;
+      p.mat.opacity = 0.78 * Math.min(1, u * 5.5) * (1 - u);
     }
   }
 

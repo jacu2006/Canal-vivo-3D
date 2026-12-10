@@ -1,5 +1,5 @@
 // Canal Vivo 3D · lógica de la página
-import { ETAPAS, ESCENAS, PASOS, ERRORES, PALABRAS, PUNTOS, LLUVIAS, HISTORICO, FECHAS, CLIPS_HISTORIA, GALERIA, PREGUNTAS, DATOS_CURIOSOS, SECCIONES, CLIPS_SIMULADOR } from './datos.js';
+import { ETAPAS, ESCENAS, PASOS, ERRORES, PALABRAS, PUNTOS, LLUVIAS, HISTORICO, FECHAS, CLIPS_HISTORIA, AUDIOS_HISTORIA, GALERIA, PREGUNTAS, DATOS_CURIOSOS, SECCIONES, CLIPS_SIMULADOR } from './datos.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -50,13 +50,24 @@ async function crearVisor(id, opciones) {
   if (!activos.includes(id)) return null;
   if (visores[id]) return visores[id];
   if (!m) { el.insertAdjacentHTML('beforeend', '<p class="visor-fallo">No se pudo cargar el visor 3D. Recarga la página.</p>'); return null; }
-  el.querySelectorAll('.visor-pista').forEach((n) => n.remove());
+  el.querySelectorAll('.visor-pista, .visor-reencuadrar').forEach((n) => n.remove());
   visores[id] = new m.Visor(el, opciones);
   // Pista sobre el visor que se va al primer toque
   const pista = document.createElement('span'); pista.className = 'visor-pista';
   const txtPista = opciones?.usarCamaraGLB ? 'Toca una pieza para ver su nombre' : 'Arrastra para girar · toca una pieza';
   pista.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg>${txtPista}`;
   el.appendChild(pista); el.addEventListener('pointerdown', () => pista.classList.add('fuera'), { once: true });
+  if (!opciones?.usarCamaraGLB) {
+    const btnReenc = document.createElement('button');
+    btnReenc.type = 'button';
+    btnReenc.className = 'visor-reencuadrar';
+    btnReenc.setAttribute('aria-label', 'Reencuadrar cámara');
+    btnReenc.title = 'Reencuadrar cámara';
+    btnReenc.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="2.2"/></svg><span>Reencuadrar</span>';
+    btnReenc.addEventListener('pointerdown', (e) => e.stopPropagation());
+    btnReenc.addEventListener('click', (e) => { e.stopPropagation(); visores[id]?.reencuadrar(); });
+    el.appendChild(btnReenc);
+  }
   visores[id].fondo(document.documentElement.classList.contains('a11y-oscuro'));
   return visores[id];
 }
@@ -70,6 +81,7 @@ let vistaActual = null;
 
 function mostrar(nombre) {
   if (!VISTAS.includes(nombre)) nombre = 'inicio';
+  detenerAudio();
   if (vistaActual === 'viaje' && nombre !== 'viaje') alEntrar.viajeSalir?.();
   if (vistaActual === 'historia' && nombre !== 'historia') clearTimeout(clipFin);
   if (nombre !== 'como-funciona' && simIntervalo) { clearInterval(simIntervalo); simIntervalo = null; }
@@ -159,7 +171,7 @@ const obsCifras = new IntersectionObserver((entradas) => {
 $$('[data-contar]').forEach((el) => obsCifras.observe(el));
 
 // ================= EL VIAJE DE LA GOTA =================
-let escena = 0, expoIntervalo = null, rebobinadoT = null;
+let escena = 0, expoTimer = null, expoActivo = false, expoPausado = false, rebobinadoT = null;
 $('#etapas').innerHTML = ETAPAS.map((e, i) => `<li data-etapa="${i}"><button type="button" aria-label="Ir a la etapa ${e}"><span>${i + 1}</span>${e}</button></li>`).join('');
 $$('#etapas button').forEach((b, i) => b.addEventListener('click', () => irEscena(ESCENAS.findIndex((s) => s.etapa === i))));
 function pintarTablaEscenas() {
@@ -172,7 +184,10 @@ $('#tabla-escenas').addEventListener('click', (e) => { const b = e.target.closes
 
 async function irEscena(i) {
   escena = Math.max(0, Math.min(ESCENAS.length - 1, i));
+  const escenaObjetivo = escena;
   const s = ESCENAS[escena];
+  clearTimeout(expoTimer); expoTimer = null;
+  detenerAudio();
   $('#viaje-titulo').textContent = `Escena ${escena + 1} de ${ESCENAS.length} · ${s.titulo}`;
   $('#luis-dice').textContent = s.luis;
   $$('#etapas li').forEach((li, k) => { li.classList.toggle('hecho', k < s.etapa); li.classList.toggle('actual', k === s.etapa); });
@@ -180,9 +195,11 @@ async function irEscena(i) {
   $('#sig').textContent = escena === ESCENAS.length - 1 ? 'Ir a la Historia →' : 'Siguiente →';
   pintarTablaEscenas();
   const v = await crearVisor('visor-viaje', { tipo: 'esclusa', glb: 'modelos/esclusa.glb', usarCamaraGLB: true });
-  if (v) { v.pausarGLB(false); if (escena === 0) v.saltar({ ...s.estado, camara: undefined }); v.estado({ ...s.estado, clip: s.clip }); }
+  if (vistaActual !== 'viaje' || escena !== escenaObjetivo) return;
+  if (v) { v.pausarGLB(expoPausado); if (escena === 0) v.saltar({ ...s.estado, camara: undefined }); v.estado({ ...s.estado, clip: s.clip }); }
   rebobinar(!!s.estado.rebobinar);
   narrar(s.luis, escena);
+  if (expoActivo && !expoPausado) programarAvanceExpo();
 }
 function rebobinar(activo) {
   const caja = $('#visor-viaje'), anio = $('#anio-rebobinado');
@@ -206,47 +223,170 @@ function rebobinar(activo) {
 $('#ant').addEventListener('click', () => irEscena(escena - 1));
 $('#sig').addEventListener('click', () => (escena === ESCENAS.length - 1 ? (location.hash = 'historia') : irEscena(escena + 1)));
 $('#op-subtitulos').addEventListener('change', (e) => $('#luis-dice').classList.toggle('oculto', !e.target.checked));
-$('#op-audio').addEventListener('change', (e) => { if (e.target.checked) narrar(ESCENAS[escena].luis, escena); else callar(); });
 
-// Narración: usa audio/escena-01.mp3… si Calvin ya lo grabó; si no, lee el texto con la voz del navegador.
+// Gestor único de audio para El viaje de la gota e Historia
 let audioActual = null;
-function callar() { audioActual?.pause(); audioActual = null; try { speechSynthesis.cancel(); } catch (e) {} }
-function narrar(texto, i) {
-  callar(); if (!$('#op-audio').checked) return;
-  const limpio = texto.replace(/[“”"]/g, '');
-  const voz = () => {
-    try {
-      const u = new SpeechSynthesisUtterance(limpio); u.lang = 'es-MX'; u.rate = 1;
-      const v = speechSynthesis.getVoices().find((x) => /^es(-|_)(MX|US|419|PA)/i.test(x.lang)) || speechSynthesis.getVoices().find((x) => x.lang.startsWith('es'));
-      if (v) u.voice = v; speechSynthesis.speak(u);
-    } catch (e) {}
-  };
-  const a = new Audio(`audio/escena-${String(i + 1).padStart(2, '0')}.mp3`); audioActual = a;
-  a.addEventListener('error', voz, { once: true });
-  a.play().catch(() => {});
+let audioActivo = !!$('#op-audio')?.checked;
+let historiaAudioActivo = true;
+let reintentoAudio = null;
+let pausadoPorVisibilidad = false;
+
+function detenerAudio() {
+  reintentoAudio = null;
+  pausadoPorVisibilidad = false;
+  if (audioActual) {
+    audioActual.onended = null;
+    audioActual.onerror = null;
+    audioActual.pause();
+    try { audioActual.currentTime = 0; } catch (e) {}
+    audioActual = null;
+  }
+  try { speechSynthesis.cancel(); } catch (e) {}
 }
 
-// Modo exposición: pantalla completa y avance automático cada 14 s (para presentar al profe)
+function hablarFallback(texto) {
+  const limpio = texto.replace(/[“”"]/g, '');
+  try {
+    const u = new SpeechSynthesisUtterance(limpio); u.lang = 'es-MX'; u.rate = 1;
+    const v = speechSynthesis.getVoices().find((x) => /^es(-|_)(MX|US|419|PA)/i.test(x.lang)) || speechSynthesis.getVoices().find((x) => x.lang.startsWith('es'));
+    if (v) u.voice = v; speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+function intentarReproducir(a, escenaId) {
+  const p = a.play();
+  if (p && typeof p.catch === 'function') {
+    p.catch((err) => {
+      if (a !== audioActual) return;
+      if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') {
+        reintentoAudio = { escena: escenaId, audio: a };
+      }
+    });
+  }
+}
+
+function reintentarAudioPendiente() {
+  if (!reintentoAudio || vistaActual !== 'viaje' || !audioActivo || expoPausado) return;
+  const { escena: escenaId, audio: a } = reintentoAudio;
+  if (escenaId !== escena || a !== audioActual) { reintentoAudio = null; return; }
+  reintentoAudio = null;
+  intentarReproducir(a, escenaId);
+}
+
+function narrar(texto, i) {
+  detenerAudio();
+  if (!audioActivo || vistaActual !== 'viaje') return;
+  const src = ESCENAS[i]?.audio || `./audio/escena-${String(i + 1).padStart(2, '0')}.mp3`;
+  const a = new Audio(src);
+  audioActual = a;
+  a.onerror = () => {
+    if (a !== audioActual) return;
+    audioActual = null;
+    reintentoAudio = null;
+    if (audioActivo && vistaActual === 'viaje') {
+      hablarFallback(texto);
+      if (expoActivo && !expoPausado) programarAvanceExpo();
+    }
+  };
+  a.onended = () => {
+    if (a !== audioActual) return;
+    reintentoAudio = null;
+    if (expoActivo && !expoPausado && vistaActual === 'viaje') {
+      clearTimeout(expoTimer);
+      expoTimer = setTimeout(() => {
+        if (expoActivo && !expoPausado && vistaActual === 'viaje') irEscena((escena + 1) % ESCENAS.length);
+      }, 600);
+    }
+  };
+  if (!expoPausado) intentarReproducir(a, i);
+}
+
+function reproducirAudioHistoria(clip) {
+  detenerAudio();
+  const src = AUDIOS_HISTORIA[clip];
+  if (!src || !historiaAudioActivo || vistaActual !== 'historia') return;
+  const a = new Audio(src);
+  audioActual = a;
+  a.onerror = () => { if (a === audioActual) audioActual = null; };
+  a.onended = () => { if (a === audioActual) audioActual = null; };
+  a.play().catch(() => { if (a === audioActual) audioActual = null; });
+}
+
+$('#op-audio').addEventListener('change', (e) => {
+  audioActivo = e.target.checked;
+  if (audioActivo) {
+    if (vistaActual === 'viaje') {
+      narrar(ESCENAS[escena].luis, escena);
+      if (expoActivo && !expoPausado) programarAvanceExpo();
+    }
+  } else {
+    detenerAudio();
+    if (expoActivo && !expoPausado) programarAvanceExpo();
+  }
+});
+
+$('[data-vista="viaje"]')?.addEventListener('click', reintentarAudioPendiente);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (audioActual && !audioActual.paused && !audioActual.ended) {
+      audioActual.pause();
+      pausadoPorVisibilidad = true;
+    }
+  } else if (pausadoPorVisibilidad) {
+    pausadoPorVisibilidad = false;
+    const permitido = vistaActual === 'historia' ? historiaAudioActivo : audioActivo;
+    if (audioActual && permitido && !expoPausado && !audioActual.ended) {
+      audioActual.play().catch(() => {});
+    }
+  }
+});
+
+// Modo exposición: pantalla completa y avance automático (espera al audio si está activo, o 14 s sin audio)
+function programarAvanceExpo() {
+  clearTimeout(expoTimer); expoTimer = null;
+  if (!expoActivo || expoPausado || vistaActual !== 'viaje') return;
+  if (audioActivo === true && audioActual && !audioActual.ended) return;
+  expoTimer = setTimeout(() => {
+    if (expoActivo && !expoPausado && vistaActual === 'viaje') irEscena((escena + 1) % ESCENAS.length);
+  }, 14000);
+}
 function salirExpo() {
   const e = $('#viaje-escenario'); if (!e.classList.contains('expo')) return;
-  e.classList.remove('expo'); clearInterval(expoIntervalo); expoIntervalo = null;
+  e.classList.remove('expo');
+  const estabaPausado = expoPausado;
+  expoActivo = false; expoPausado = false;
+  clearTimeout(expoTimer); expoTimer = null;
   visores['visor-viaje']?.pausarGLB(false);
+  if (estabaPausado && audioActual && audioActivo && !audioActual.ended) intentarReproducir(audioActual, escena);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   $('#btn-expo').textContent = '▶ Modo exposición (pantalla completa y avance solo)';
 }
 function pausarExpo() {
-  if (!$('#viaje-escenario').classList.contains('expo')) return;
+  if (!expoActivo || !$('#viaje-escenario').classList.contains('expo')) return;
   const v = visores['visor-viaje'];
-  if (expoIntervalo) { clearInterval(expoIntervalo); expoIntervalo = null; v?.pausarGLB(true); avisar('Pausado. Espacio para seguir.'); }
-  else { expoIntervalo = setInterval(() => irEscena((escena + 1) % ESCENAS.length), 14000); v?.pausarGLB(false); avisar('Avance automático activado.'); }
+  if (!expoPausado) {
+    expoPausado = true;
+    clearTimeout(expoTimer); expoTimer = null;
+    v?.pausarGLB(true);
+    if (audioActual && !audioActual.paused) audioActual.pause();
+    avisar('Pausado. Espacio para seguir.');
+  } else {
+    expoPausado = false;
+    v?.pausarGLB(false);
+    if (audioActual && audioActivo && audioActual.paused && !audioActual.ended) intentarReproducir(audioActual, escena);
+    programarAvanceExpo();
+    avisar('Avance automático activado.');
+  }
 }
 $('#btn-expo').addEventListener('click', () => {
   const e = $('#viaje-escenario');
   if (e.classList.contains('expo')) return salirExpo();
   e.classList.add('expo'); e.requestFullscreen?.().catch(() => {});
-  expoIntervalo = setInterval(() => irEscena((escena + 1) % ESCENAS.length), 14000);
+  expoActivo = true; expoPausado = false;
+  reintentarAudioPendiente();
+  programarAvanceExpo();
   $('#btn-expo').textContent = '■ Salir del modo exposición (Esc)';
-  avisar('Modo exposición: avanza solo cada 14 s. Espacio pausa, Esc sale.');
+  avisar('Modo exposición activado. Espacio pausa, Esc sale.');
 });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) salirExpo(); });
 
@@ -402,26 +542,55 @@ $('#linea-tiempo').innerHTML = FECHAS.map((f) => `
     ${f.enlace ? `<a class="btn btn-enlace" href="${f.enlace[1]}">${f.enlace[0]} →</a>` : ''}
   </div></li>`).join('');
 const ENFOQUE_ANCON = ['Agua Camara 1914 Via2', 'Entrada Hoja izquierda Via2', 'Bita Ancon'];
+const CAMARAS_HISTORIA = {
+  derrumbe:   { pos: [0, 9.5, 16.5],  mira: [0, 1.5, 0.5], dur: 1.0 },
+  inundacion: { pos: [0, 11.5, 19.5], mira: [0, 2.2, 0.0], dur: 1.2 }
+};
 async function reproducirClip(nombre) {
   clipActual = nombre; const c = CLIPS_HISTORIA[nombre];
+  detenerAudio();
   $('#h-titulo').textContent = c.titulo; $('#h-anio').textContent = c.anio; $('#h-texto').textContent = c.texto;
   $$('#linea-tiempo li').forEach((li) => li.classList.toggle('activo', !!li.querySelector(`[data-clip="${nombre}"]`)));
   $('#h-sig').hidden = true; clearTimeout(clipFin);
   const v = await crearVisor('visor-historia', { tipo: 'corte', usarCamaraGLB: false });
+  if (vistaActual !== 'historia' || clipActual !== nombre) return;
   if (v) {
     const esAncon = nombre === 'ancon';
     const url = esAncon ? 'modelos/esclusa.glb' : 'modelos/historia.glb';
     const enfoqueNodos = esAncon ? ENFOQUE_ANCON : null;
+    const eraMismoGLB = v.urlGLBActual === url && !!v.glb;
     await v.cambiarGLB(url, { enfoqueNodos });
-    if (clipActual !== nombre) return;
+    if (vistaActual !== 'historia' || clipActual !== nombre) return;
     v.clipHistoria(nombre);
-    if (esAncon && v.glb) v.enfocarNodos(enfoqueNodos);
+    if (esAncon && v.glb) {
+      v.enfocarNodos(enfoqueNodos);
+    } else if (!esAncon && v.glb && CAMARAS_HISTORIA[nombre]) {
+      const cam = CAMARAS_HISTORIA[nombre];
+      v.moverCamaraGLB(cam.pos, cam.mira, { dur: cam.dur, inmediato: !eraMismoGLB });
+    }
   }
+  reproducirAudioHistoria(nombre);
   clipFin = setTimeout(() => { if (c.siguiente) { $('#h-sig').hidden = false; $('#h-sig').textContent = `Siguiente: ${CLIPS_HISTORIA[c.siguiente].titulo} →`; } }, c.dura * 1000);
 }
 $('#linea-tiempo').addEventListener('click', (e) => { const b = e.target.closest('[data-clip]'); if (b) { reproducirClip(b.dataset.clip); if (innerWidth < 900) $('#visor-historia').scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
 $('#h-play').addEventListener('click', () => reproducirClip(clipActual));
 $('#h-sig').addEventListener('click', () => reproducirClip(CLIPS_HISTORIA[clipActual].siguiente));
+const ICONO_BOCINA_ON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
+const ICONO_BOCINA_OFF = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+function pintarBocinaHistoria() {
+  const b = $('#h-audio'); if (!b) return;
+  b.setAttribute('aria-pressed', String(historiaAudioActivo));
+  const txt = historiaAudioActivo ? 'Silenciar sonido' : 'Activar sonido';
+  b.setAttribute('aria-label', txt); b.title = txt;
+  b.innerHTML = historiaAudioActivo ? ICONO_BOCINA_ON : ICONO_BOCINA_OFF;
+}
+$('#h-audio')?.addEventListener('click', () => {
+  historiaAudioActivo = !historiaAudioActivo;
+  pintarBocinaHistoria();
+  if (historiaAudioActivo) reproducirAudioHistoria(clipActual);
+  else detenerAudio();
+});
+pintarBocinaHistoria();
 
 // ================= GALERÍA =================
 let filtro = 'Todo', fotos = GALERIA, foto = 0;
@@ -521,12 +690,13 @@ document.addEventListener('keydown', (e) => {
   if (!$('#lightbox').hidden) { if (e.key === 'ArrowLeft') abrirFoto(foto - 1); if (e.key === 'ArrowRight') abrirFoto(foto + 1); return; }
   if (e.key === '?') { $('#atajos').hidden = !$('#atajos').hidden; return; }
   if (vista === 'viaje') {
-    if (e.key === 'ArrowRight') { e.preventDefault(); irEscena(escena + 1); }
-    if (e.key === 'ArrowLeft') { e.preventDefault(); irEscena(escena - 1); }
-    if (e.key === ' ' && $('#viaje-escenario').classList.contains('expo')) { e.preventDefault(); pausarExpo(); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); irEscena(escena + 1); return; }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); irEscena(escena - 1); return; }
+    if (e.key === ' ' && $('#viaje-escenario').classList.contains('expo')) { e.preventDefault(); pausarExpo(); return; }
   }
   if (vista === 'recorrido' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) irPunto(punto + (e.key === 'ArrowRight' ? 1 : -1));
-  if (/^[1-9]$/.test(e.key) && !e.target.closest('.visor')) location.hash = SECCIONES[+e.key - 1][0];
+  if (/^[1-9]$/.test(e.key) && !e.target.closest('.visor')) { location.hash = SECCIONES[+e.key - 1][0]; return; }
+  if (vista === 'viaje') reintentarAudioPendiente();
 });
 
 // ================= AL ENTRAR A CADA SECCIÓN =================
@@ -604,7 +774,7 @@ const alEntrar = {
   },
   historia: () => { if (!visores['visor-historia']) reproducirClip(clipActual); },
   reto: () => { if (preg === 0 && !respuestas.length) pintarReto(); dibujarInsignia(insigniaGanada); },
-  viajeSalir: () => { callar(); rebobinar(false); salirExpo(); }
+  viajeSalir: () => { detenerAudio(); rebobinar(false); salirExpo(); }
 };
 
 // ================= PANTALLA DE CARGA (idea v4 · 03) =================
