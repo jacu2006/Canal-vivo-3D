@@ -405,6 +405,7 @@ $('#op-subtitulos').addEventListener('change', (e) => $('#luis-dice').classList.
 
 // Gestor único de audio para El viaje de la gota e Historia
 let audioActual = null;
+let audioAmbienteActual = null;
 let audioActivo = !!$('#op-audio')?.checked;
 let historiaAudioActivo = true;
 let reintentoAudio = null;
@@ -419,6 +420,13 @@ function detenerAudio() {
     audioActual.pause();
     try { audioActual.currentTime = 0; } catch (e) {}
     audioActual = null;
+  }
+  if (audioAmbienteActual) {
+    audioAmbienteActual.onended = null;
+    audioAmbienteActual.onerror = null;
+    audioAmbienteActual.pause();
+    try { audioAmbienteActual.currentTime = 0; } catch (e) {}
+    audioAmbienteActual = null;
   }
   try { speechSynthesis.cancel(); } catch (e) {}
 }
@@ -450,6 +458,9 @@ function reintentarAudioPendiente() {
   if (escenaId !== escena || a !== audioActual) { reintentoAudio = null; return; }
   reintentoAudio = null;
   intentarReproducir(a, escenaId);
+  if (audioAmbienteActual && audioAmbienteActual.paused && !audioAmbienteActual.ended) {
+    audioAmbienteActual.play().catch(() => {});
+  }
 }
 
 function narrar(texto, i) {
@@ -477,6 +488,15 @@ function narrar(texto, i) {
       }, 600);
     }
   };
+  const ambSrc = ESCENAS[i]?.audioAmbiente;
+  if (ambSrc) {
+    const amb = new Audio(ambSrc);
+    amb.volume = 0.45;
+    audioAmbienteActual = amb;
+    amb.onerror = () => { if (amb === audioAmbienteActual) audioAmbienteActual = null; };
+    amb.onended = () => { if (amb === audioAmbienteActual) audioAmbienteActual = null; };
+    if (!expoPausado) amb.play().catch(() => {});
+  }
   if (!expoPausado) intentarReproducir(a, i);
 }
 
@@ -511,11 +531,18 @@ document.addEventListener('visibilitychange', () => {
       audioActual.pause();
       pausadoPorVisibilidad = true;
     }
+    if (audioAmbienteActual && !audioAmbienteActual.paused && !audioAmbienteActual.ended) {
+      audioAmbienteActual.pause();
+      pausadoPorVisibilidad = true;
+    }
   } else if (pausadoPorVisibilidad) {
     pausadoPorVisibilidad = false;
     const permitido = vistaActual === 'historia' ? historiaAudioActivo : audioActivo;
     if (audioActual && permitido && !expoPausado && !audioActual.ended) {
       audioActual.play().catch(() => {});
+    }
+    if (audioAmbienteActual && permitido && !expoPausado && !audioAmbienteActual.ended) {
+      audioAmbienteActual.play().catch(() => {});
     }
   }
 });
@@ -537,6 +564,7 @@ function salirExpo() {
   clearTimeout(expoTimer); expoTimer = null;
   visores['visor-viaje']?.pausarGLB(false);
   if (estabaPausado && audioActual && audioActivo && !audioActual.ended) intentarReproducir(audioActual, escena);
+  if (estabaPausado && audioAmbienteActual && audioActivo && !audioAmbienteActual.ended) audioAmbienteActual.play().catch(() => {});
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   $('#btn-expo').textContent = '▶ Modo exposición (pantalla completa y avance solo)';
 }
@@ -548,11 +576,13 @@ function pausarExpo() {
     clearTimeout(expoTimer); expoTimer = null;
     v?.pausarGLB(true);
     if (audioActual && !audioActual.paused) audioActual.pause();
+    if (audioAmbienteActual && !audioAmbienteActual.paused) audioAmbienteActual.pause();
     avisar('Pausado. Espacio para seguir.');
   } else {
     expoPausado = false;
     v?.pausarGLB(false);
     if (audioActual && audioActivo && audioActual.paused && !audioActual.ended) intentarReproducir(audioActual, escena);
+    if (audioAmbienteActual && audioActivo && audioAmbienteActual.paused && !audioAmbienteActual.ended) audioAmbienteActual.play().catch(() => {});
     programarAvanceExpo();
     avisar('Avance automático activado.');
   }

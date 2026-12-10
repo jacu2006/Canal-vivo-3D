@@ -56,7 +56,8 @@ export const ESCENAS = [
   },
   {
     titulo: 'Rebobinado del lago', corto: 'El lago se vacía en el tiempo hasta 1906: así empieza la Historia', etapa: 4, clip: 'Escena9_Rebobinado',
-    audio: './audio/escena-09.mp3',
+    audio: './audio/escena-09-1906.mp3',
+    audioAmbiente: './audio/escena-09.mp3',
     luis: '“Pero no siempre hubo lago. Volvamos atrás en el tiempo… hasta 1906, cuando se decidió hacer un canal con esclusas.”',
     estado: { camara: 'general', nube: 0, gotaRuta: null, nivel: 0, compMar: 0, compLago: 0, barcoX: 44, rebobinar: 1 }
   }
