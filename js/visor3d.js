@@ -588,6 +588,7 @@ export class Visor {
     let yAguaMin = Infinity;
     let yAgua1914 = Infinity;
     let colorFondoMar = null;
+    let colorAguaMar = null;
     let colorMar = null;
     let colorCamara = null;
     let colorAgua = null;
@@ -596,6 +597,19 @@ export class Visor {
       if (!o.isMesh || o === this.marInfinito) return;
       const nom = normalizarNombre(`${o.name || ''} ${o.parent && o.parent !== this.glb ? o.parent.name || '' : ''}`);
       if (!nom || nom.includes('compuerta') || nom.includes('valvula') || nom.includes('gota') || nom.includes('bita')) return;
+      if (nom === 'aguamar' && !o.userData._marExpandido) {
+        // Expande el plano de mar hacia +Z (lado del océano) y ±X manteniendo intacto el borde junto a las esclusas (+15.3)
+        o.geometry?.computeBoundingBox?.();
+        const bb = o.geometry?.boundingBox;
+        if (bb) {
+          const bordeEsclusa = o.position.z + bb.min.z * o.scale.z;
+          o.scale.x *= 4;
+          o.scale.z *= 3.5;
+          o.position.z = bordeEsclusa - bb.min.z * o.scale.z;
+          o.updateMatrixWorld(true);
+        }
+        o.userData._marExpandido = true;
+      }
       const esFondoMar = nom.includes('fondomapamar') || (nom.includes('fondomapa') && nom.includes('mar'));
       const esMar = esFondoMar || nom.includes('oceano') || nom === 'mar' || nom.includes('planomar') || nom.includes('aguamar')
         || (nom.includes('mar') && !nom.includes('camara') && !nom.includes('muro') && !nom.includes('marker'));
@@ -604,6 +618,7 @@ export class Visor {
       const matBase = Array.isArray(o.material) ? o.material[0] : o.material;
       if (matBase?.color) {
         if (esFondoMar && !colorFondoMar) colorFondoMar = matBase.color.clone();
+        else if (nom === 'aguamar' && !colorAguaMar) colorAguaMar = matBase.color.clone();
         else if (esMar && !colorMar) colorMar = matBase.color.clone();
         else if (nom.includes('aguacamara') && !colorCamara) colorCamara = matBase.color.clone();
         else if (!colorAgua) colorAgua = matBase.color.clone();
@@ -615,7 +630,7 @@ export class Visor {
       if (tmp.min.y < yAguaMin) yAguaMin = tmp.min.y;
       if (nom.includes('aguacamara1914') && tmp.min.y < yAgua1914) yAgua1914 = tmp.min.y;
     });
-    this.colorMarClaro = colorFondoMar || colorMar || colorCamara || colorAgua || null;
+    this.colorMarClaro = colorFondoMar || colorAguaMar || colorMar || colorCamara || colorAgua || null;
     const yRef = Number.isFinite(yFondoMar)
       ? yFondoMar
       : Number.isFinite(yMarMin)
@@ -1136,6 +1151,18 @@ export class Visor {
     }
   }
 
+  actualizarVisibilidadBarcosAncon() {
+    if (!this.glb || this.esMapa || this.esCuenca) return;
+    const soloAncon = this.clipActualNombre === 'ancon';
+    this.glb.traverse((o) => {
+      if (!o.name) return;
+      const n = normalizarNombre(o.name);
+      if (n.startsWith('panamax') || n.startsWith('neopanamax') || n.startsWith('remolcador')) {
+        o.visible = !soloAncon;
+      }
+    });
+  }
+
   reproducirClipGLB(nombre, { limpiarSecuencia = true } = {}) {
     if (limpiarSecuencia) this.limpiarSecuenciaGLB();
     if (!this.mixer || !this.clipsGLB?.length) {
@@ -1153,6 +1180,7 @@ export class Visor {
     this.acciones.set(clip.name, a);
     this.accionActiva = a;
     this.clipActualNombre = clip.name;
+    this.actualizarVisibilidadBarcosAncon();
     this.mixer.update(0);
     this.reiniciarHumoAncon();
     if (this.usarCamaraGLB && clip.name === 'Escena9_Rebobinado') {
@@ -1187,6 +1215,7 @@ export class Visor {
     this.acciones.set(clip.name, a);
     this.accionActiva = a;
     this.clipActualNombre = clip.name;
+    this.actualizarVisibilidadBarcosAncon();
     this.mixer.update(0);
     this.reiniciarHumoAncon();
     return a;
@@ -1220,6 +1249,7 @@ export class Visor {
     this.accionActiva = null;
     this.clipActualNombre = null;
     this.frameActual = null;
+    this.actualizarVisibilidadBarcosAncon();
     if (!this.mixer) return;
     this.mixer.stopAllAction();
     this.acciones.clear();
