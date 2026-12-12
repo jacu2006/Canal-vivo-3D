@@ -368,7 +368,8 @@ async function irEscena(i) {
   clearTimeout(expoTimer); expoTimer = null;
   detenerAudio();
   $('#viaje-titulo').textContent = `Escena ${escena + 1} de ${ESCENAS.length} · ${s.titulo}`;
-  $('#luis-dice').textContent = s.luis;
+  $('.luis')?.classList.toggle('es-nota', !s.luis);
+  $('#luis-dice').textContent = s.luis || s.nota || '';
   $$('#etapas li').forEach((li, k) => { li.classList.toggle('hecho', k < s.etapa); li.classList.toggle('actual', k === s.etapa); });
   $('#ant').disabled = escena === 0;
   $('#sig').textContent = escena === ESCENAS.length - 1 ? 'Ir a la Historia →' : 'Siguiente →';
@@ -432,6 +433,7 @@ function detenerAudio() {
 }
 
 function hablarFallback(texto) {
+  if (!texto) return;
   const limpio = texto.replace(/[“”"]/g, '');
   try {
     const u = new SpeechSynthesisUtterance(limpio); u.lang = 'es-MX'; u.rate = 1;

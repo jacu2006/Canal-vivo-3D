@@ -618,6 +618,10 @@ kbd {
 }
 .luis-dice { font: var(--cuerpo); line-height: 1.62; color: var(--tinta); }
 .luis-dice.oculto { visibility: hidden; }
+.luis.es-nota { border-left-color: var(--linea-fuerte); background: var(--papel); }
+.luis.es-nota .luis-cab { display: none; }
+.luis.es-nota::before { content: "Nota de la escena"; font: 600 .75rem/1 var(--fuente); letter-spacing: .04em; text-transform: uppercase; color: var(--gris); }
+.luis.es-nota .luis-dice { color: var(--gris); font-style: italic; font-size: .9375rem; }
 
 .opciones { display: grid; gap: 12px; padding: 16px 20px; }
 .interruptor { display: flex; justify-content: space-between; align-items: center; gap: 16px; font: var(--peq); cursor: pointer; }

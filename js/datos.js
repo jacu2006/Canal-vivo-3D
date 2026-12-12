@@ -9,49 +9,49 @@ export const ESCENAS = [
   {
     titulo: 'Nube y selva', corto: 'Se forma la gota y cae sobre la cuenca', etapa: 0, clip: 'Escena1_Nube',
     audio: './audio/escena-01.mp3',
-    luis: '“Hola, soy Luis, práctico del Canal. Esta gota acaba de caer sobre la selva de la cuenca. Síguela: va a mover un barco.”',
+    luis: '“¡Hola! Soy Luis, práctico del Canal de Panamá. Hoy seguiremos a una gota de lluvia. ¡Mírala!”',
     estado: { camara: 'nube', nube: 1, gotaRuta: 'caida', nivel: 0, compMar: 0, compLago: 0, barcoX: -44 }
   },
   {
     titulo: 'Río', corto: 'La gota corre hacia el lago', etapa: 1, clip: 'Escena2_Rio',
     audio: './audio/escena-02.mp3',
-    luis: '“La gota baja por el río Chagres. Todos los ríos de la cuenca llevan la lluvia hasta el mismo lugar: el lago.”',
+    nota: 'La gota baja por el río Chagres. Todos los ríos de la cuenca llevan la lluvia hasta el mismo lugar: el lago.',
     estado: { camara: 'rio', nube: 0, gotaRuta: 'rio', nivel: 0, compMar: 0, compLago: 0, barcoX: -44 }
   },
   {
     titulo: 'Lago Gatún', corto: '26 m sobre el nivel del mar', etapa: 2, clip: 'Escena3_Lago',
     audio: './audio/escena-03.mp3',
-    luis: '“Este es el Lago Gatún, 26 metros sobre el nivel del mar. Aquí se guarda el agua de todo el Canal.”',
+    luis: '“Este es el Lago Gatún, a 26 metros sobre el mar. Aquí se guarda el agua del Canal.”',
     estado: { camara: 'lago', nube: 0, gotaRuta: 'lago', nivel: 0, compMar: 0, compLago: 0, barcoX: -44 }
   },
   {
     titulo: 'Barco en espera', corto: 'Un barco llega desde el océano', etapa: 3, clip: 'Escena4_Entrada',
     audio: './audio/escena-04.mp3',
-    luis: '“Un barco llega desde el mar. Está 26 metros más abajo que el lago. Se abre la compuerta del mar y el barco entra a la cámara.”',
+    nota: 'Un barco llega desde el mar, 26 metros más abajo que el lago. Se abre la compuerta del mar y el barco entra a la cámara.',
     estado: { camara: 'lateral', nube: 0, gotaRuta: 'lago', nivel: 0, compMar: 1, compLago: 0, barcoX: 0 }
   },
   {
     titulo: 'Llenado', corto: 'La gota llena la cámara y el barco sube', etapa: 3, clip: 'Escena5_Llenado',
     audio: './audio/escena-05.mp3',
-    luis: '“Ahora se abren las válvulas. Nuestra gota baja por la alcantarilla, entra por el fondo de la cámara y, junto con millones de litros más, levanta al barco. Sin bombas: solo gravedad.”',
+    luis: '“Ahora se abren las válvulas. Sin bombas, solo con gravedad, nuestra gota ayuda a levantar el barco.”',
     estado: { camara: 'corte', nube: 0, gotaRuta: 'llenado', nivel: 1, compMar: 0, compLago: 0, barcoX: 0, valvula: 1 }
   },
   {
     titulo: 'Salida al lago', corto: 'El barco sigue hacia el Lago Gatún', etapa: 3, clip: 'Escena6_Salida',
     audio: './audio/escena-06.mp3',
-    luis: '“Los niveles ya son iguales. Se abre la compuerta del lago y el barco sigue su camino.”',
+    nota: 'Los niveles ya son iguales. Se abre la compuerta del lago y el barco sigue su camino.',
     estado: { camara: 'detras', nube: 0, gotaRuta: null, nivel: 1, compMar: 0, compLago: 1, barcoX: 44 }
   },
   {
     titulo: 'Vaciado', corto: 'La gota sale hacia el océano', etapa: 4, clip: 'Escena7_Vaciado',
     audio: './audio/escena-07.mp3',
-    luis: '“Para bajar se hace al revés: el agua de la cámara sale hacia el mar. Nuestra gota termina su viaje en el océano.”',
+    luis: '“Para bajar se vacía la cámara. Cada barco que cruza manda al mar unos 200 millones de litros de agua dulce.”',
     estado: { camara: 'corte', nube: 0, gotaRuta: 'vaciado', nivel: 0, compMar: 0, compLago: 0, barcoX: 44, valvula: 1 }
   },
   {
     titulo: 'Cierre', corto: 'El Canal se mueve con lluvia', etapa: 4, clip: 'Escena8_Cierre',
     audio: './audio/escena-08.mp3',
-    luis: '“Cada barco que cruza manda al mar unos 200 millones de litros de agua dulce. El Canal no se mueve con motores: se mueve con lluvia.”',
+    luis: '“El Canal no se mueve con motores: se mueve con lluvia. ¡Cuidemos el agua!”',
     estado: { camara: 'general', nube: 1, gotaRuta: null, nivel: 0, compMar: 0, compLago: 0, barcoX: 44 }
   },
   {
